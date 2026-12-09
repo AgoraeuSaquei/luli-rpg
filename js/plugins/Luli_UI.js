@@ -42,7 +42,7 @@
   var size=Math.min(112,Math.floor((w-36)/3)),sy=h-76;
   var slots=['basic','projectile','area'].map(function(k,i){return {k:k,x:w-m-(3-i)*size,y:sy,w:size-5,h:66};});
   var attack=Math.min(126,Math.floor(w*0.24),Math.floor(h*0.29)),skill=Math.floor(attack*0.66);
-  var cell=Math.min(60,Math.floor(w*0.115),Math.floor(h*0.13)),x=m,y=h-m-3*cell;
+  var cell=Math.min(70,Math.floor(w*0.128),Math.floor(h*0.145)),x=m,y=h-m-3*cell;
   var dirs=pad?[{k:'up',d:8,x:x+cell,y:y,w:cell,h:cell},{k:'left',d:4,x:x,y:y+cell,w:cell,h:cell},{k:'right',d:6,x:x+2*cell,y:y+cell,w:cell,h:cell},{k:'down',d:2,x:x+cell,y:y+2*cell,w:cell,h:cell}]:[];
   var action=null,center=null;
   if(pad){
