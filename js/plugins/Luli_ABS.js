@@ -308,7 +308,7 @@
     }
     return null;
   }
-  function cast(s,k,fromTouch=false){
+  function cast(s,k,fromTouch=false,clickedEnemy=null){
     const a=hero();if(!a||!isReady())return;const q=slotInfo(k,a),skill=q.skill;
     if(!skill){notice(s,'Configure a habilidade no plugin.');return;}
     if(a.level<q.level){notice(s,'Desbloqueia no nível '+q.level);return;}
@@ -319,7 +319,8 @@
     a.paySkillCost(skill);s.cd[k]=q.cd;
     const ch=$gamePlayer,d=ch.direction(),next=step(ch.x,ch.y,d);
     if(k==='basic'){
-      const e=!wall(ch.x,ch.y,d)&&enemyAt(s,next.x,next.y);if(e)damage(s,e,a,skill);else if(enemyAt(s,ch.x,ch.y))damage(s,enemyAt(s,ch.x,ch.y),a,skill);else addFx(s,'slash',next,'','#ffdfa6');
+      const e=clickedEnemy||(!wall(ch.x,ch.y,d)&&enemyAt(s,next.x,next.y))||enemyAt(s,ch.x,ch.y);
+      if(e)damage(s,e,a,skill);else addFx(s,'slash',next,'','#ffdfa6');
     }else if(k==='projectile'){
       const ray=fromTouch?assistedProjectile(s,ch,d):null;
       s.shots.push({x:ch.x,y:ch.y,d,remaining:cfg.pr,phase:0,actor:a.actorId(),skill:skill.id,ray});
@@ -359,6 +360,10 @@
   function chase(ch,target){if(!ch.isMoving()){const d=ch.findDirectionTo(target.x,target.y);if(d)ch.moveStraight(d);}}
   function enemyHit(s,e,power=1.5){
     if(s.inv>0)return;
+    const ch=$gamePlayer;
+    if(!ch.isMoving()&&!ch.isJumping()&&!ch.isMoveRouteForcing()&&!ch.getInputDirection()){
+      ch.turnTowardCharacter(e.event);
+    }
     s.inv=cfg.inv;
     const a=hero(),dmg=Math.max(1,Math.round(e.b.atk*power-a.def*0.6));
     a.gainHp(-dmg);anim($gamePlayer,e.c.anim);addFx(s,'text',$gamePlayer,'-'+dmg,'#ff7373');targetPet(s,e);
@@ -478,8 +483,33 @@
   };
   const terminate=Scene_Map.prototype.terminate;
   Scene_Map.prototype.terminate=function(){releasePet();if(rt)rt.running=false;terminate.call(this);if(this._luliAbsLayer){this._luliAbsLayer.bitmap.destroy();this._luliAbsLayer.destroy();this._luliAbsLayer=null;}};
-  const mapTouch=Scene_Map.prototype.processMapTouch;
-  Scene_Map.prototype.processMapTouch=function(){if(touchSlot()){$gameTemp.clearDestination();return;}mapTouch.call(this);};
+  function hitSprite(sprite,x,y){
+    return sprite&&sprite.visible&&sprite.getBounds().contains(x,y);
+  }
+  function clickedEnemy(scene,s,x,y){
+    const tile=enemyAt(s,$gameMap.canvasToMapX(x),$gameMap.canvasToMapY(y));
+    if(tile)return tile;
+    // Tall enemies can be tapped above the tile occupied by their feet.
+    const sprites=scene._spriteset?._characterSprites||[];
+    for(const e of live(s)){
+      if(hitSprite(sprites.find(sprite=>sprite.checkCharacter(e.event)),x,y))return e;
+    }
+    return null;
+  }
+  Scene_Map.prototype.processMapTouch=function(){
+    this._touchCount=0;
+    if(!TouchInput.isTriggered()||!isReady()||!$gamePlayer.canMove()||
+        this.isAnyButtonPressed()||touchSlot()||hitSprite(this._menuButton,TouchInput.x,TouchInput.y))return;
+    $gameTemp.clearDestination();
+    const s=state(),e=clickedEnemy(this,s,TouchInput.x,TouchInput.y);
+    if(!e)return;
+    const ch=$gamePlayer;
+    ch.turnTowardCharacter(e.event);
+    const distance=dist(ch,e.event);
+    if(distance>1){notice(s,'Chegue mais perto para atacar.');return;}
+    if(distance===1&&wall(ch.x,ch.y,ch.direction()))return;
+    cast(s,'basic',true,e);
+  };
   core.abs={state:()=>state(),hudVisible:()=>cfg.hud&&isReady(),resetEnemy(id){PluginManager.callCommand({eventId:()=>id},NAME,'resetEnemy',{eventId:String(id)});}};
   // Combat commands do not touch the native event system.
   PluginManager.registerCommand(NAME,'enable',()=>{$gameSystem._luliAbsEnabled=true;});

@@ -73,6 +73,11 @@ class Main {
 
     onScriptLoad() {
         if (++this.loadCount === this.numScripts) {
+            const pluginUrl = PluginManager.makeUrl;
+            PluginManager.makeUrl = function(filename) {
+                const url = pluginUrl.call(this, filename);
+                return filename === "Luli_UI" || filename === "Luli_ABS" ? url + "?v=combate-toque-1" : url;
+            };
             PluginManager.setup($plugins);
         }
     }
