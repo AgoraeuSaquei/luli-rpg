@@ -1,0 +1,225 @@
+/*:
+ * @target MZ
+ * @plugindesc v0.5.0 - Diário, missões, contratos e reputação.
+ * @author Luli Engine
+ * @base Luli_Core
+ * @orderAfter Luli_Core
+ * @orderAfter Luli_World
+ * @param quests
+ * @text Catálogo de missões
+ * @type struct<LuliQuest>[]
+ * @default []
+ * @command board
+ * @text Abrir mural / NPC de missões
+ * @arg group
+ * @text Grupo de missões (vazio = todas)
+ * @type string
+ * @default guilda
+ * @command journal
+ * @text Abrir diário
+ * @command interact
+ * @text Registrar objetivo de interação
+ * @arg key
+ * @text Código da interação
+ * @type string
+ * @default conversa
+ * @help Configure o catálogo nos parâmetros do plugin. Cada missão tem ID
+ * estável e um objetivo. Grupos vinculam NPCs ao catálogo. Não reutilize IDs.
+ * Derrotas e coletas contam após aceitar; entregas usam o inventário atual.
+ * Descobertas já registradas contam. Interações contam pelo comando acima.
+ * Aceite e resgate no NPC/mural do grupo. Diário apenas acompanha.
+ * Repetição usa segundos de jogo ativo; nunca depende do relógio real.
+ * Reputação é global e persistente. Não altere IDs/tipos de missões em saves
+ * ativos; alterações de catálogo devem ser testadas com partida nova.
+ */
+/*~struct~LuliQuest:
+ * @param id
+ * @text ID único
+ * @type string
+ * @param title
+ * @text Título
+ * @type string
+ * @param description
+ * @text Descrição
+ * @type string
+ * @param group
+ * @text Grupo (NPC / mural)
+ * @type string
+ * @default guilda
+ * @param type
+ * @text Tipo de objetivo
+ * @type select
+ * @option Derrotar inimigos
+ * @value kill
+ * @option Coletar recurso após aceitar
+ * @value collect
+ * @option Entregar itens do inventário
+ * @value deliver
+ * @option Descobrir mapa
+ * @value discover
+ * @option Interagir com evento
+ * @value interact
+ * @default kill
+ * @param enemyId
+ * @text Inimigo (derrotas)
+ * @type enemy
+ * @default 7
+ * @param itemId
+ * @text Item (coleta / entrega)
+ * @type item
+ * @default 31
+ * @param mapId
+ * @text Mapa de caça/coleta/interação (0 = qualquer) ou descoberta
+ * @type number
+ * @min 0
+ * @default 0
+ * @param key
+ * @text Código (interação)
+ * @type string
+ * @param quantity
+ * @text Quantidade necessária
+ * @type number
+ * @min 1
+ * @default 1
+ * @param gold
+ * @text Recompensa em ouro
+ * @type number
+ * @min 0
+ * @default 80
+ * @param exp
+ * @text Experiência do grupo
+ * @type number
+ * @min 0
+ * @default 40
+ * @param reputation
+ * @text Reputação recebida
+ * @type number
+ * @min 0
+ * @default 5
+ * @param rewardItem
+ * @text Item de recompensa (0 = nenhum)
+ * @type item
+ * @default 0
+ * @param rewardQty
+ * @text Quantidade de recompensa
+ * @type number
+ * @min 1
+ * @default 1
+ * @param requiredRep
+ * @text Reputação necessária
+ * @type number
+ * @min 0
+ * @default 0
+ * @param repeatable
+ * @text Repetível
+ * @type boolean
+ * @default false
+ * @param cooldown
+ * @text Intervalo após resgate (segundos ativos)
+ * @type number
+ * @min 0
+ * @default 0
+ */
+(function(){
+ 'use strict';
+ var NAME='Luli_Quests',core=window.LuliEngine;
+ if(!core)throw new Error(NAME+' requer Luli_Core.');
+ var p=PluginManager.parameters(NAME), catalog=Object.create(null), ids=[];
+ function number(v,d,min,max){var n=Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,Math.floor(n))):d;}
+ function str(v){return String(v==null?'':v).trim();}
+ function parse(raw){try{return JSON.parse(raw);}catch(e){console.error(NAME+': catálogo inválido',e);return [];}}
+ var rows=parse(p.quests||'[]');
+ if(Array.isArray(rows))rows.forEach(function(raw){var q=typeof raw==='string'?parse(raw):raw;if(!q)return;
+  var id=str(q.id),type=str(q.type);if(!/^[A-Za-z0-9_-]{1,60}$/.test(id)||catalog[id]||['constructor','prototype','__proto__','toString','hasOwnProperty','valueOf'].indexOf(id)>=0||!str(q.title)||['kill','collect','deliver','discover','interact'].indexOf(type)<0){console.warn(NAME+': missão inválida/duplicada',id);return;}
+  catalog[id]={id:id,title:str(q.title),description:str(q.description),group:str(q.group)||'guilda',type:type,enemyId:number(q.enemyId,0,0,999999),itemId:number(q.itemId,0,0,999999),mapId:number(q.mapId,0,0,999999),key:str(q.key),quantity:type==='discover'?1:number(q.quantity,1,1,9999),gold:number(q.gold,0,0,99999999),exp:number(q.exp,0,0,999999),reputation:number(q.reputation,0,0,999999),rewardItem:number(q.rewardItem,0,0,999999),rewardQty:number(q.rewardQty,1,1,99),requiredRep:number(q.requiredRep,0,0,999999),repeatable:String(q.repeatable)==='true',cooldown:number(q.cooldown,0,0,86400)};ids.push(id);
+ });
+ function data(){var d=core.data();if(!d.quests)d.quests={};var s=d.quests;s.records=s.records||{};s.reputation=number(s.reputation,0,0,999999999);s.tracked=Object.prototype.hasOwnProperty.call(catalog,s.tracked)?s.tracked:'';return s;}
+ function record(id){var r=data().records;return Object.prototype.hasOwnProperty.call(r,id)?r[id]:null;}
+ function guildPopularity(){
+  var records=data().records,total=0;
+  for(var id of ids){
+   var quest=catalog[id];
+   if(quest.group==='guilda'&&Object.prototype.hasOwnProperty.call(records,id)){
+    total+=number(records[id]&&records[id].done,0,0,999999999)*quest.reputation;
+   }
+  }
+  return Math.min(999999999,total);
+ }
+ function valid(q){return !!q&&(!q.mapId||!!$dataMapInfos[q.mapId])&&(q.type!=='kill'||!!($dataEnemies[q.enemyId]&&$dataEnemies[q.enemyId].name))&&(['collect','deliver'].indexOf(q.type)<0||!!($dataItems[q.itemId]&&$dataItems[q.itemId].name))&&(q.type!=='discover'||!!q.mapId)&&(q.type!=='interact'||!!q.key)&&(!q.rewardItem||!!($dataItems[q.rewardItem]&&$dataItems[q.rewardItem].name));}
+ function count(q,r){if(!r)return 0;if(q.type==='deliver')return $gameParty.numItems($dataItems[q.itemId]);if(q.type==='discover')return core.world&&core.world.data().regions[q.mapId]?1:0;return number(r.count,0,0,q.quantity);}
+ function status(id){var q=catalog[id];if(!valid(q))return {state:'invalid',count:0,done:0};var s=data(),r=record(id),done=r?r.done||0:0;
+  if(r&&r.active){var c=Math.min(q.quantity,count(q,r));return {state:c>=q.quantity?'ready':'active',count:c,done:done};}
+  if(done&&!q.repeatable)return {state:'complete',count:q.quantity,done:done};
+  if(s.reputation<q.requiredRep)return {state:'locked',count:0,done:done};
+  if(r&&r.due>core.data().clock)return {state:'cooldown',count:0,done:done,seconds:Math.ceil((r.due-core.data().clock)/60)};
+  return {state:'available',count:0,done:done};
+ }
+ function canAccess(q,group){return typeof group==='string'&&(!group||group===q.group);}
+ function accept(id,group){var q=catalog[id];if(!valid(q)||!canAccess(q,group)||status(id).state!=='available')return {ok:false,reason:'Missão indisponível neste mural.'};var s=data(),old=record(id);s.records[id]={active:true,count:0,done:old?old.done||0:0,due:0};if(!s.tracked)s.tracked=id;core.emit('questAccepted',{id:id});return {ok:true,reason:'Missão aceita: '+q.title};}
+ function claim(id,group){var q=catalog[id];if(!valid(q)||!canAccess(q,group)||status(id).state!=='ready')return {ok:false,reason:'Objetivo incompleto ou NPC incorreto.'};
+  if($gameParty.gold()+q.gold>$gameParty.maxGold())return {ok:false,reason:'Sem espaço para a recompensa em ouro.'};
+  var item=q.rewardItem?$dataItems[q.rewardItem]:null,delivery=q.type==='deliver'?$dataItems[q.itemId]:null;
+  if(item&&$gameParty.numItems(item)+q.rewardQty-(item===delivery?q.quantity:0)>$gameParty.maxItems(item))return {ok:false,reason:'Sem espaço para o item de recompensa.'};
+  var s=data(),r=record(id);r.active=false;r.count=0;r.done=(r.done||0)+1;r.due=core.data().clock+q.cooldown*60;
+  if(delivery)$gameParty.loseItem(delivery,q.quantity,false);$gameParty.gainGold(q.gold);if(item)$gameParty.gainItem(item,q.rewardQty);
+  if(q.exp)for(var a of $gameParty.allMembers())a.changeExp(a.currentExp()+Math.round(q.exp*a.finalExpRate()),false);
+  s.reputation=Math.min(999999999,s.reputation+q.reputation);if(s.tracked===id)s.tracked='';core.emit('questCompleted',{id:id,group:q.group,reputation:q.reputation,gold:q.gold,exp:q.exp,completed:r.done});
+  return {ok:true,reason:'Recebeu '+q.gold+' G, '+q.exp+' EXP e '+q.reputation+' reputação.'};
+ }
+ function advance(type,payload){for(var id of ids){var q=catalog[id],r=record(id);if(!r||!r.active||q.type!==type||(q.mapId&&q.mapId!==payload.mapId))continue;
+   if(type==='kill'&&q.enemyId!==payload.enemyId||type==='collect'&&q.itemId!==payload.itemId||type==='interact'&&q.key!==payload.key)continue;
+   r.count=Math.min(q.quantity,(r.count||0)+(type==='collect'?number(payload.count,0,0,9999):1));
+  }}
+ core.on('enemyDefeated',function(e){advance('kill',e);});core.on('resourceCollected',function(e){advance('collect',e);});
+ function track(id){var s=data(),st=status(id).state;if(st!=='active'&&st!=='ready')return {ok:false,reason:'Aceite uma missão para acompanhar.'};s.tracked=s.tracked===id?'':id;return {ok:true,reason:s.tracked?'Missão acompanhada.':'Acompanhamento removido.'};}
+ function objective(q){var name;if(q.type==='kill'){name=$dataEnemies[q.enemyId].name;return 'Derrotar '+q.quantity+' × '+name;}
+  if(q.type==='collect'||q.type==='deliver'){name=$dataItems[q.itemId].name;return (q.type==='collect'?'Coletar ':'Entregar ')+q.quantity+' × '+name;}
+  if(q.type==='discover')return 'Descobrir: '+$dataMapInfos[q.mapId].name;return 'Interagir: '+q.key;}
+ var labels={invalid:'Inválida',ready:'Para resgatar',active:'Em andamento',complete:'Concluída',locked:'Bloqueada',cooldown:'Em renovação',available:'Disponível'};
+ function entries(group){return ids.filter(function(id){var q=catalog[id];return valid(q)&&(group===null?!!record(id):canAccess(q,group));});}
+ core.quests={data:data,guildPopularity:guildPopularity,catalog:catalog,ids:ids.slice(),status:status,accept:accept,claim:claim,track:track,entries:entries,interact:function(key,map){advance('interact',{key:str(key),mapId:map});},objective:objective,tracked:function(){var id=data().tracked,q=catalog[id];if(!valid(q))return null;var st=status(id);return st.state==='active'||st.state==='ready'?{title:q.title,count:st.count,total:q.quantity,ready:st.state==='ready'}:null;}};
+ // UI uses only standard MZ windows; game logic remains independently testable.
+ function open(group){SceneManager.push(Scene_LuliQuests);SceneManager.prepareNextScene(group);}
+ PluginManager.registerCommand(NAME,'board',function(a){open(str(a.group));});
+ PluginManager.registerCommand(NAME,'journal',function(){open(null);});
+ PluginManager.registerCommand(NAME,'interact',function(a){core.quests.interact(a.key,$gameMap.mapId());});
+ if(typeof Window_Command==='undefined'||typeof Scene_MenuBase==='undefined')return;
+ class Window_LuliQuestDetail extends Window_Base{
+  setQuest(id,group,message){this.contents.clear();this.resetFontSettings();this.contents.fontSize=20;var w=this.innerWidth,h=this.lineHeight(),y=0,q=catalog[id],self=this;
+   function line(t,color){if(y+h>self.innerHeight)return;if(color)self.changeTextColor(color);else self.resetTextColor();self.drawText(t,0,y,w);y+=h;}
+   function wrap(t){var words=String(t).split(/\s+/),buf='';for(var word of words){var next=buf?buf+' '+word:word;if(buf&&self.textWidth(next)>w){line(buf);buf=word;}else buf=next;}if(buf)line(buf);}
+   var reputation='Reputação: '+data().reputation;
+   if(group==='guilda')reputation+=' · Guilda: '+guildPopularity();
+   line(reputation,ColorManager.systemColor());
+   if(!q||!valid(q)){line('Nenhuma missão registrada.');wrap('Visite a guilda ou converse com os moradores.');return;}
+   var st=status(id);wrap(q.title);line(labels[st.state]+(q.repeatable?' · Contrato':' · Única'),ColorManager.systemColor());
+   wrap(q.description);wrap(objective(q));if(q.mapId&&['kill','collect','interact'].indexOf(q.type)>=0)wrap('Local: '+$dataMapInfos[q.mapId].name);
+   line('Progresso: '+st.count+'/'+q.quantity+' | Resgates: '+st.done);
+   line('Prêmio: '+q.gold+' G / '+q.exp+' EXP');line('Reputação: +'+q.reputation);
+   if(q.rewardItem)wrap('Item: '+q.rewardQty+' × '+$dataItems[q.rewardItem].name);
+   if(st.state==='locked')line('Exige reputação '+q.requiredRep);
+   if(st.state==='cooldown')line('Renova em '+st.seconds+' s ativos');
+   if(message)wrap(message);else if(group===null)wrap(st.state==='active'||st.state==='ready'?'OK: acompanhar / retirar acompanhamento.':'Resgate no NPC ou mural de origem.');else if(st.state==='available')line('OK: aceitar');else if(st.state==='ready')line('OK: resgatar recompensa');else line('ESC: voltar');
+  }
+ }
+ class Window_LuliQuestList extends Window_Command{
+  initialize(rect,group){this._group=group;super.initialize(rect);this.contents.fontSize=20;this.refresh();}
+  resetFontSettings(){super.resetFontSettings();if(this.contents)this.contents.fontSize=20;}
+  makeCommandList(){var self=this;entries(this._group).forEach(function(id){var q=catalog[id],st=status(id);var mark=data().tracked===id?'* ':st.state==='ready'?'! ':st.state==='complete'?'✓ ':'';self.addCommand(mark+q.title,'quest',true,id);});this.addCommand('Voltar','cancel');}
+  updateHelp(){if(this._helpWindow)this._helpWindow.setQuest(this.currentExt(),this._group,'');}
+ }
+ class Scene_LuliQuests extends Scene_MenuBase{
+  prepare(group){this._group=group;}
+  helpAreaHeight(){return 0;}
+  create(){super.create();var y=this.mainAreaTop(),h=this.mainAreaHeight(),w=Graphics.boxWidth,lw=Math.floor(w*0.43);var group=this._group==null?null:this._group;
+   this._list=new Window_LuliQuestList(new Rectangle(0,y,lw,h),group);this._detail=new Window_LuliQuestDetail(new Rectangle(lw,y,w-lw,h));this.addWindow(this._detail);this.addWindow(this._list);
+   this._list.setHelpWindow(this._detail);this._list.setHandler('quest',this.action.bind(this));this._list.setHandler('cancel',this.popScene.bind(this));
+  }
+  action(){var win=this._list,id=win.currentExt(),group=win._group,st=status(id),r;
+   if(group===null)r=track(id);else if(st.state==='available')r=accept(id,group);else if(st.state==='ready')r=claim(id,group);else r={ok:false,reason:'Nenhuma ação disponível.'};
+   if(!r.ok)SoundManager.playBuzzer();win.refresh();win.selectExt(id);win.activate();this._detail.setQuest(id,group,r.reason);
+  }
+ }
+ var add=Window_MenuCommand.prototype.addOriginalCommands;Window_MenuCommand.prototype.addOriginalCommands=function(){add.call(this);this.addCommand('Missões','luliQuests',true);};
+ var create=Scene_Menu.prototype.createCommandWindow;Scene_Menu.prototype.createCommandWindow=function(){create.call(this);this._commandWindow.setHandler('luliQuests',function(){open(null);});};
+})();
