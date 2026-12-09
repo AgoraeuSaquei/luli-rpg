@@ -424,7 +424,8 @@
   const autonomous=Game_Event.prototype.updateSelfMovement;
   Game_Event.prototype.updateSelfMovement=function(){const e=rt&&rt.enemies.get(this.eventId());if(rt&&rt.running&&isReady()&&e&&e.event===this&&(e.aggro||e.returning||e.stun>0)&&!e.dead)return;autonomous.call(this);};
   function update(s){core.spawn.update();scan(s);const a=hero();if(!a)return;learn(a);for(const k of slots)if(s.cd[k]>0)s.cd[k]--;if(s.inv>0)s.inv--;if(s.noticeT>0)s.noticeT--;
-    if(TouchInput.isTriggered()){const q=touchSlot();if(q){$gameTemp.clearDestination();cast(s,q.k,true);}}
+    const action=core.ui?.takeAttack?.()||(TouchInput.isTriggered()?touchSlot():null);
+    if(action){$gameTemp.clearDestination();cast(s,action.k,true);}
     for(const k of slots)if(Input.isTriggered(keys[k].sym))cast(s,k);
     updateShots(s);updateEnemies(s);if(a.isAlive()&&!$gamePlayer.isTransferring())updatePet(s);s.fx=s.fx.filter(f=>--f.t>0);
   }
