@@ -133,6 +133,13 @@
   var id=str(q.id),type=str(q.type);if(!/^[A-Za-z0-9_-]{1,60}$/.test(id)||catalog[id]||['constructor','prototype','__proto__','toString','hasOwnProperty','valueOf'].indexOf(id)>=0||!str(q.title)||['kill','collect','deliver','discover','interact'].indexOf(type)<0){console.warn(NAME+': missão inválida/duplicada',id);return;}
   catalog[id]={id:id,title:str(q.title),description:str(q.description),group:str(q.group)||'guilda',type:type,enemyId:number(q.enemyId,0,0,999999),itemId:number(q.itemId,0,0,999999),mapId:number(q.mapId,0,0,999999),key:str(q.key),quantity:type==='discover'?1:number(q.quantity,1,1,9999),gold:number(q.gold,0,0,99999999),exp:number(q.exp,0,0,999999),reputation:number(q.reputation,0,0,999999),rewardItem:number(q.rewardItem,0,0,999999),rewardQty:number(q.rewardQty,1,1,99),requiredRep:number(q.requiredRep,0,0,999999),repeatable:String(q.repeatable)==='true',cooldown:number(q.cooldown,0,0,86400)};ids.push(id);
  });
+ var residents=['boas_vindas','confeiteira','placa','reliquia'], referral='recomendacao_guilda';
+ catalog[referral]={id:referral,title:'A recomendação do guia',
+  description:'Você cumpriu os pedidos dos moradores. O guia escreveu uma recomendação. Apresente-se à atendente da Guilda em Frutália.',
+  group:'moradores',type:'interact',mapId:9,key:'recepcao_guilda',quantity:1,gold:0,exp:0,reputation:0,rewardItem:0,requiredRep:0,repeatable:false,cooldown:0};
+ ids.push(referral);
+ function finished(id){var r=record(id);return !!r&&r.done>0;}
+ function pendingResidents(){return residents.filter(function(id){return !finished(id);});}
  function data(){var d=core.data();if(!d.quests)d.quests={};var s=d.quests;s.records=s.records||{};s.reputation=number(s.reputation,0,0,999999999);s.tracked=Object.prototype.hasOwnProperty.call(catalog,s.tracked)?s.tracked:'';return s;}
  function record(id){var r=data().records;return Object.prototype.hasOwnProperty.call(r,id)?r[id]:null;}
  function guildPopularity(){
@@ -146,15 +153,16 @@
   return Math.min(999999999,total);
  }
  function valid(q){return !!q&&(!q.mapId||!!$dataMapInfos[q.mapId])&&(q.type!=='kill'||!!($dataEnemies[q.enemyId]&&$dataEnemies[q.enemyId].name))&&(['collect','deliver'].indexOf(q.type)<0||!!($dataItems[q.itemId]&&$dataItems[q.itemId].name))&&(q.type!=='discover'||!!q.mapId)&&(q.type!=='interact'||!!q.key)&&(!q.rewardItem||!!($dataItems[q.rewardItem]&&$dataItems[q.rewardItem].name));}
- function count(q,r){if(!r)return 0;if(q.type==='deliver')return $gameParty.numItems($dataItems[q.itemId]);if(q.type==='discover')return core.world&&core.world.data().regions[q.mapId]?1:0;return number(r.count,0,0,q.quantity);}
+ function count(q,r){if(!r)return 0;if(q.type==='deliver'){var carried=$gameParty.numItems($dataItems[q.itemId]);if(q.id==='reliquia'&&core.world&&core.world.data().collected[q.itemId]>0)return Math.max(1,carried);return carried;}if(q.type==='discover')return core.world&&core.world.data().regions[q.mapId]?1:0;return number(r.count,0,0,q.quantity);}
  function status(id){var q=catalog[id];if(!valid(q))return {state:'invalid',count:0,done:0};var s=data(),r=record(id),done=r?r.done||0:0;
   if(r&&r.active){var c=Math.min(q.quantity,count(q,r));return {state:c>=q.quantity?'ready':'active',count:c,done:done};}
   if(done&&!q.repeatable)return {state:'complete',count:q.quantity,done:done};
+  if(id===referral&&pendingResidents().length)return {state:'locked',count:0,done:done};
   if(s.reputation<q.requiredRep)return {state:'locked',count:0,done:done};
   if(r&&r.due>core.data().clock)return {state:'cooldown',count:0,done:done,seconds:Math.ceil((r.due-core.data().clock)/60)};
   return {state:'available',count:0,done:done};
  }
- function canAccess(q,group){return typeof group==='string'&&(!group||group===q.group);}
+ function canAccess(q,group){return typeof group==='string'&&(!group||group===q.group)&&(q.group!=='guilda'||finished(referral));}
  function accept(id,group){var q=catalog[id];if(!valid(q)||!canAccess(q,group)||status(id).state!=='available')return {ok:false,reason:'Missão indisponível neste mural.'};var s=data(),old=record(id);s.records[id]={active:true,count:0,done:old?old.done||0:0,due:0};if(!s.tracked)s.tracked=id;core.emit('questAccepted',{id:id});return {ok:true,reason:'Missão aceita: '+q.title};}
  function claim(id,group){var q=catalog[id];if(!valid(q)||!canAccess(q,group)||status(id).state!=='ready')return {ok:false,reason:'Objetivo incompleto ou NPC incorreto.'};
   if($gameParty.gold()+q.gold>$gameParty.maxGold())return {ok:false,reason:'Sem espaço para a recompensa em ouro.'};
@@ -172,7 +180,7 @@
   }}
  core.on('enemyDefeated',function(e){advance('kill',e);});core.on('resourceCollected',function(e){advance('collect',e);});
  function track(id){var s=data(),st=status(id).state;if(st!=='active'&&st!=='ready')return {ok:false,reason:'Aceite uma missão para acompanhar.'};s.tracked=s.tracked===id?'':id;return {ok:true,reason:s.tracked?'Missão acompanhada.':'Acompanhamento removido.'};}
- function objective(q){var name;if(q.type==='kill'){name=$dataEnemies[q.enemyId].name;return 'Derrotar '+q.quantity+' × '+name;}
+ function objective(q){if(q.id===referral)return 'Apresente-se à atendente da Guilda';var name;if(q.type==='kill'){name=$dataEnemies[q.enemyId].name;return 'Derrotar '+q.quantity+' × '+name;}
   if(q.type==='collect'||q.type==='deliver'){name=$dataItems[q.itemId].name;return (q.type==='collect'?'Coletar ':'Entregar ')+q.quantity+' × '+name;}
   if(q.type==='discover')return 'Descobrir: '+$dataMapInfos[q.mapId].name;return 'Interagir: '+q.key;}
  var labels={invalid:'Inválida',ready:'Para resgatar',active:'Em andamento',complete:'Concluída',locked:'Bloqueada',cooldown:'Em renovação',available:'Disponível'};
@@ -180,7 +188,29 @@
  core.quests={data:data,guildPopularity:guildPopularity,catalog:catalog,ids:ids.slice(),status:status,accept:accept,claim:claim,track:track,entries:entries,interact:function(key,map){advance('interact',{key:str(key),mapId:map});},objective:objective,tracked:function(){var id=data().tracked,q=catalog[id];if(!valid(q))return null;var st=status(id);return st.state==='active'||st.state==='ready'?{title:q.title,count:st.count,total:q.quantity,ready:st.state==='ready'}:null;}};
  // UI uses only standard MZ windows; game logic remains independently testable.
  function open(group){SceneManager.push(Scene_LuliQuests);SceneManager.prepareNextScene(group);}
- PluginManager.registerCommand(NAME,'board',function(a){open(str(a.group));});
+ function guildMessage(interpreter,lines){
+  $gameMessage.setSpeakerName('Atendente da Guilda');
+  for(var line of lines)$gameMessage.add(line);
+  interpreter.setWaitMode('message');
+ }
+ PluginManager.registerCommand(NAME,'board',function(a){
+  var group=str(a.group);
+  if(group!=='guilda'||finished(referral)){open(group);return;}
+  var pending=pendingResidents();
+  if(pending.length){
+   guildMessage(this,['Antes de confiar um contrato a alguém,','precisamos de uma recomendação da vila.','Fale com o guia e entregue os pedidos dos moradores.','Faltam '+pending.length+' de '+residents.length+' pedidos.']);
+   return;
+  }
+  var progress=status(referral).state;
+  if(progress==='active'||progress==='ready'){
+   if(progress==='active')advance('interact',{key:'recepcao_guilda',mapId:9});
+   if(claim(referral,'moradores').ok){
+    guildMessage(this,['O guia contou como você ajudou a vila.','É disso que precisamos aqui na Guilda.','Bem-vinda, Luli! Fale comigo para ver os contratos.']);
+    return;
+   }
+  }
+  guildMessage(this,['Você já ajudou os moradores.','Pegue a recomendação no quadro do guia','e volte aqui para se apresentar.']);
+ });
  PluginManager.registerCommand(NAME,'journal',function(){open(null);});
  PluginManager.registerCommand(NAME,'interact',function(a){core.quests.interact(a.key,$gameMap.mapId());});
  if(typeof Window_Command==='undefined'||typeof Scene_MenuBase==='undefined')return;

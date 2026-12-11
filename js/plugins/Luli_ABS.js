@@ -430,7 +430,11 @@
   Game_Event.prototype.updateSelfMovement=function(){const e=rt&&rt.enemies.get(this.eventId());if(rt&&rt.running&&isReady()&&e&&e.event===this&&(e.aggro||e.returning||e.stun>0)&&!e.dead)return;autonomous.call(this);};
   function update(s){core.spawn.update();scan(s);const a=hero();if(!a)return;learn(a);for(const k of slots)if(s.cd[k]>0)s.cd[k]--;if(s.inv>0)s.inv--;if(s.noticeT>0)s.noticeT--;
     const action=core.ui?.takeAttack?.()||(TouchInput.isTriggered()?touchSlot():null);
-    if(action){$gameTemp.clearDestination();cast(s,action.k,true);}
+    if(action){
+      $gameTemp.clearDestination();
+      if(action.k==='hp'||action.k==='mp')core.ui.usePotion(action.k,a);
+      else if(action.k!=='basic'||!core.ui?.touchPad?.()||!core.ui.interact())cast(s,action.k,true);
+    }
     for(const k of slots)if(Input.isTriggered(keys[k].sym))cast(s,k);
     updateShots(s);updateEnemies(s);if(a.isAlive()&&!$gamePlayer.isTransferring())updatePet(s);s.fx=s.fx.filter(f=>--f.t>0);
   }
@@ -510,7 +514,11 @@
     if(distance===1&&wall(ch.x,ch.y,ch.direction()))return;
     cast(s,'basic',true,e);
   };
-  core.abs={state:()=>state(),hudVisible:()=>cfg.hud&&isReady(),resetEnemy(id){PluginManager.callCommand({eventId:()=>id},NAME,'resetEnemy',{eventId:String(id)});}};
+  function hasBasicTarget(){
+    const ch=$gamePlayer,d=ch.direction(),p=step(ch.x,ch.y,d),s=state();
+    return !!(enemyAt(s,ch.x,ch.y)||(!wall(ch.x,ch.y,d)&&enemyAt(s,p.x,p.y)));
+  }
+  core.abs={state:()=>state(),hasBasicTarget,hudVisible:()=>cfg.hud&&isReady(),resetEnemy(id){PluginManager.callCommand({eventId:()=>id},NAME,'resetEnemy',{eventId:String(id)});}};
   // Combat commands do not touch the native event system.
   PluginManager.registerCommand(NAME,'enable',()=>{$gameSystem._luliAbsEnabled=true;});
   PluginManager.registerCommand(NAME,'disable',()=>{$gameSystem._luliAbsEnabled=false;releasePet();if(rt){rt.running=false;rt.shots=[];rt.fx=[];rt.petTarget=0;rt.petReturn=false;}});
