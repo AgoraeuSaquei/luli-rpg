@@ -216,6 +216,8 @@
   var members=$gameParty.allMembers();
   if(core.companion&&core.companion.atHome())members=members.concat($gameActors.actor(2));
   members.forEach(function(actor){actor.recoverAll();});
+  core.setSafe();
+  core.emit('overnightRest');
  }
  core.housing={data:data,owned:owned,hasFurniture:hasFurniture,placed:placed,quantity:quantity,installedCount:installedCount,available:available,slots:slotList,install:install,buyProperty:buyProperty,buyFurniture:buyFurniture,toggle:toggle,enter:enter,syncMap:syncMap,properties:function(){return Array.from(properties.values());},furniture:listFurniture};
  var setup=Game_Map.prototype.setup;Game_Map.prototype.setup=function(mapId){setup.call(this,mapId);syncMap();};

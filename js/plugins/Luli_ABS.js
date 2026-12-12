@@ -253,6 +253,7 @@
     if(isPet&&core.companion&&value>0&&!e.b.isDead()){const stun=core.companion.bark();if(stun){e.stun=stun;addFx(s,'text',e.event,'Latido!','#f9d786');}}
     addFx(s,'text',e.event,(crit?'CRIT! ':'')+String(value),isPet?'#f9d786':'#ffffff');
     if(e.b.isDead())reward(s,e);else if(!isPet&&cfg.assist)targetPet(s,e);
+    return value>0&&!e.b.isDead();
   }
   function slotInfo(k,a){const id=k==='basic'?(cfg.basic||a.attackSkillId()):cfg[k];return {skill:$dataSkills[id],level:k==='basic'?1:k==='projectile'?cfg.pl:cfg.al,cd:k==='basic'?cfg.bc:k==='projectile'?cfg.pc:cfg.ac};}
   function enemyAt(s,x,y){return live(s).find(e=>e.event.pos(x,y));}
@@ -325,14 +326,33 @@
       const ray=fromTouch?assistedProjectile(s,ch,d):null;
       s.shots.push({x:ch.x,y:ch.y,d,remaining:cfg.pr,phase:0,actor:a.actorId(),skill:skill.id,ray});
     }else{
-      addFx(s,'area',ch,'','#f1a1ff');const reachable=areaTiles(ch);for(const e of live(s))if(reachable.has(e.event.x+','+e.event.y))damage(s,e,a,skill);
+      addFx(s,'area',ch,'','#f1a1ff');
+      const reachable=areaTiles(ch);
+      for(const e of live(s)){
+        if(reachable.has(e.event.x+','+e.event.y)&&damage(s,e,a,skill)){
+          e.stun=Math.max(e.stun||0,60);
+        }
+      }
     }
+  }
+  function pushEnemy(s,e,d){
+    const ev=e.event, next=step(ev.x,ev.y,d);
+    if(/<Luli Boss:/i.test(ev.event().note)||wall(ev.x,ev.y,d)||$gamePlayer.pos(next.x,next.y)||
+       enemyAt(s,next.x,next.y)||solidEvent(s,next.x,next.y)||ev.isMoveRouteForcing())return;
+    const facing=ev.direction();
+    ev.moveStraight(d);
+    ev.setDirection(facing);
   }
   function projectileHit(s,shot){
     const e=enemyAt(s,shot.x,shot.y);
     if(!e)return false;
     const a=$gameActors.actor(shot.actor),skill=$dataSkills[shot.skill];
-    if(a&&a===hero()&&skill)damage(s,e,a,skill);
+    addFx(s,'prismImpact',e.event,'','#ff9fe4');
+    if(a&&a===hero()&&skill&&damage(s,e,a,skill)){
+      const direction=shot.ray&&Math.abs(shot.ray.vx)>=Math.abs(shot.ray.vy)
+        ? (shot.ray.vx>0?6:4) : shot.ray ? (shot.ray.vy>0?2:8) : shot.d;
+      pushEnemy(s,e,direction);
+    }
     shot.remaining=0;
     return true;
   }
@@ -458,7 +478,21 @@
         dy=$gameMap.deltaY(n.y,shot.y)*shot.phase/6;
       }
       const x=at.x+dx*$gameMap.tileWidth(),y=at.y+dy*$gameMap.tileHeight();
-      b.drawCircle(x,y,10,'#db78ee');b.drawCircle(x,y,5,'#fff2ff');
+      const vx=ray?ray.vx:(shot.d===6?1:shot.d===4?-1:0);
+      const vy=ray?ray.vy:(shot.d===2?1:shot.d===8?-1:0);
+      for(let i=5;i>=1;i--){
+        b.drawCircle(x-vx*i*5,y-vy*i*5,10-i,'rgba(245,79,195,'+(0.55-i*0.08)+')');
+      }
+      b.drawCircle(x,y,12,'rgba(255,99,212,0.35)');
+      b.drawCircle(x,y,8,'#ff91dc');
+      b.drawCircle(x,y,5,'#fff0ff');
+    }
+    for(const e of live(s))if(e.stun>0){
+      const x=e.event.screenX(),y=e.event.screenY()-$gameMap.tileHeight()-22;
+      for(let i=0;i<3;i++){
+        const angle=(e.stun/8)+i*Math.PI*2/3;
+        b.drawCircle(x+Math.cos(angle)*12,y+Math.sin(angle)*4,2.5,'#ffe8a0');
+      }
     }
     for(const f of s.fx){const pt=screen(f.x,f.y);if(f.type==='text')text(b,f.text,pt.x-65,pt.y-38-(f.max-f.t)*0.5,130,24,18,f.color,'center');else if(f.type==='reward'){
       const w=Math.min(f.questDrops.length?330:200,Graphics.width);
@@ -466,7 +500,33 @@
       const y=Math.max(2,pt.y-66-f.questDrops.length*20-(f.max-f.t)*0.18);
       if(f.text)text(b,f.text,x,y,w,24,18,f.color,'center');
       for(const [i,name] of f.questDrops.entries())text(b,'Item de missão: '+name,x,y+(f.text?24:0)+i*20,w,20,16,'#baffdf','center');
-    }else if(f.type==='slash')b.drawCircle(pt.x,pt.y,Math.max(2,f.t/3),f.color);else{const r=cfg.ar*$gameMap.tileWidth()*(1-f.t/f.max);if(r>0){const ctx=b.context;ctx.save();ctx.globalAlpha=f.t/f.max;ctx.strokeStyle=f.color;ctx.lineWidth=4;ctx.beginPath();ctx.arc(pt.x,pt.y,r,0,Math.PI*2);ctx.stroke();ctx.restore();b._baseTexture.update();}}}
+    }else if(f.type==='slash')b.drawCircle(pt.x,pt.y,Math.max(2,f.t/3),f.color);else{
+      const progress=1-f.t/f.max;
+      const impact=f.type==='prismImpact';
+      if(impact&&progress>0.45)continue;
+      const radius=impact?7+progress*43:Math.max(1,cfg.ar*$gameMap.tileWidth()*progress);
+      const ctx=b.context;
+      ctx.save();
+      ctx.globalAlpha=impact?Math.max(0,1-progress*2):f.t/f.max;
+      for(let ring=0;ring<(impact?1:2);ring++){
+        ctx.strokeStyle=ring?'#ffe6ff':'#ea64c9';
+        ctx.lineWidth=ring?2:5;
+        ctx.beginPath();
+        ctx.arc(pt.x,pt.y,radius*(ring?0.78:1),0,Math.PI*2);
+        ctx.stroke();
+      }
+      for(let i=0;i<(impact?6:12);i++){
+        const angle=i*Math.PI/6*(impact?2:1)+progress;
+        const x=pt.x+Math.cos(angle)*radius,y=pt.y+Math.sin(angle)*radius;
+        ctx.fillStyle=i%2?'#fff0ff':'#ffc974';
+        ctx.beginPath();
+        ctx.moveTo(x,y-8);ctx.lineTo(x+4,y);ctx.lineTo(x,y+8);ctx.lineTo(x-4,y);
+        ctx.fill();
+      }
+      ctx.restore();
+      b._baseTexture.update();
+    }}
+
     if(!cfg.hud)return;
     if(core.ui&&core.ui.enabled){core.ui.draw(b,a,s,slotInfo,keys,!!(cfg.pet&&petFollower()));return;}
     const panelW=Math.min(252,Graphics.width-24);rect(b,12,12,panelW,78,'rgba(20,17,29,0.86)');text(b,a.name()+'  Nv. '+a.level,22,15,panelW-20,22,17);

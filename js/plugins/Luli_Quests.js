@@ -165,13 +165,42 @@
   return {state:'available',count:0,done:done};
  }
  function canAccess(q,group){return typeof group==='string'&&(!group||group===q.group)&&(q.group!=='guilda'||finished(referral));}
- function accept(id,group){var q=catalog[id];if(!valid(q)||!canAccess(q,group)||status(id).state!=='available')return {ok:false,reason:'Missão indisponível neste mural.'};var s=data(),old=record(id);s.records[id]={active:true,count:0,done:old?old.done||0:0,due:0};if(!s.tracked)s.tracked=id;core.emit('questAccepted',{id:id});return {ok:true,reason:'Missão aceita: '+q.title};}
+ const patrol='patrulha';
+ const expeditionIds=['regiao_14','regiao_15','regiao_16','regiao_17'];
+ function guildBoard(){
+  const s=data(), g=s.guildOffers||(s.guildOffers={});
+  const optionalIds=ids.filter(id=>catalog[id].group==='guilda'&&catalog[id].repeatable&&valid(catalog[id]));
+  const expedition=finished(patrol)?expeditionIds.find(id=>!finished(id)):null;
+  if(g.waiting)return {optional:null,expedition:expedition};
+  if(!finished(patrol))return {optional:patrol,expedition:null};
+  if(!optionalIds.includes(g.optional)){
+   const active=optionalIds.find(id=>record(id)?.active);
+   const start=(optionalIds.indexOf(g.last)+1)%optionalIds.length;
+   const rotated=optionalIds.slice(start).concat(optionalIds.slice(0,start));
+   g.optional=active||rotated.find(id=>status(id).state==='available')||null;
+  }
+  return {optional:g.optional,expedition:expedition};
+ }
+ function dismiss(id){
+  if(!id||!finished(referral)||guildBoard().optional!==id)return {ok:false,reason:'Nenhum pedido para dispensar.'};
+  const s=data(),r=record(id),g=s.guildOffers;
+  if(r){r.active=false;r.count=0;r.due=0;}
+  if(s.tracked===id)s.tracked='';
+  g.last=id;g.optional=null;g.waiting=true;
+  return {ok:true,reason:'Tudo bem. Volte amanhã.'};
+ }
+ core.on('overnightRest',function(){
+  const g=data().guildOffers;
+  if(g)g.waiting=false;
+ });
+ function accept(id,group){var q=catalog[id];if(!valid(q)||!canAccess(q,group)||(q.group==='guilda'&&![guildBoard().optional,guildBoard().expedition].includes(id))||status(id).state!=='available')return {ok:false,reason:'Missão indisponível neste mural.'};var s=data(),old=record(id);s.records[id]={active:true,count:0,done:old?old.done||0:0,due:0};if(!s.tracked)s.tracked=id;if(id===expeditionIds[0]&&!$gameSelfSwitches.value([6,20,'D']))$gameSelfSwitches.setValue([6,20,'C'],true);core.emit('questAccepted',{id:id});return {ok:true,reason:'Missão aceita: '+q.title};}
  function claim(id,group){var q=catalog[id];if(!valid(q)||!canAccess(q,group)||status(id).state!=='ready')return {ok:false,reason:'Objetivo incompleto ou NPC incorreto.'};
   var gold=goldReward(q,status(id).done);
   if($gameParty.gold()+gold>$gameParty.maxGold())return {ok:false,reason:'Sem espaço para a recompensa em ouro.'};
   var item=q.rewardItem?$dataItems[q.rewardItem]:null,delivery=q.type==='deliver'?$dataItems[q.itemId]:null;
   if(item&&$gameParty.numItems(item)+q.rewardQty-(item===delivery?q.quantity:0)>$gameParty.maxItems(item))return {ok:false,reason:'Sem espaço para o item de recompensa.'};
   var s=data(),r=record(id),reputation=reputationReward(q,r.done||0);r.active=false;r.count=0;r.done=(r.done||0)+1;r.due=core.data().clock+q.cooldown*60;
+  if(q.group==='guilda'&&q.repeatable&&s.guildOffers){s.guildOffers.last=id;s.guildOffers.optional=null;}
   if(delivery)$gameParty.loseItem(delivery,q.quantity,false);$gameParty.gainGold(gold);if(item)$gameParty.gainItem(item,q.rewardQty);
   if(q.exp)for(var a of $gameParty.allMembers())a.changeExp(a.currentExp()+Math.round(q.exp*a.finalExpRate()),false);
   s.reputation=Math.min(999999999,s.reputation+reputation);if(s.tracked===id)s.tracked='';core.emit('questCompleted',{id:id,group:q.group,reputation:reputation,gold:gold,exp:q.exp,completed:r.done});
@@ -188,7 +217,7 @@
   if(q.type==='discover')return 'Descobrir: '+$dataMapInfos[q.mapId].name;return 'Interagir: '+q.key;}
  var labels={invalid:'Inválida',ready:'Para resgatar',active:'Em andamento',complete:'Concluída',locked:'Bloqueada',cooldown:'Em renovação',available:'Disponível'};
  function entries(group){return ids.filter(function(id){var q=catalog[id];return valid(q)&&(group===null?!!record(id):canAccess(q,group));});}
- core.quests={data:data,guildPopularity:guildPopularity,catalog:catalog,ids:ids.slice(),status:status,accept:accept,claim:claim,track:track,entries:entries,interact:function(key,map){advance('interact',{key:str(key),mapId:map});},objective:objective,tracked:function(){var id=data().tracked,q=catalog[id];if(!valid(q))return null;var st=status(id);return st.state==='active'||st.state==='ready'?{title:q.title,count:st.count,total:q.quantity,ready:st.state==='ready'}:null;}};
+ core.quests={data:data,guildBoard:guildBoard,dismiss:dismiss,guildPopularity:guildPopularity,catalog:catalog,ids:ids.slice(),status:status,accept:accept,claim:claim,track:track,entries:entries,interact:function(key,map){advance('interact',{key:str(key),mapId:map});},objective:objective,tracked:function(){var id=data().tracked,q=catalog[id];if(!valid(q))return null;var st=status(id);return st.state==='active'||st.state==='ready'?{title:q.title,count:st.count,total:q.quantity,ready:st.state==='ready'}:null;}};
  // UI uses only standard MZ windows; game logic remains independently testable.
  function open(group){SceneManager.push(Scene_LuliQuests);SceneManager.prepareNextScene(group);}
  function guildMessage(interpreter,lines){
@@ -224,8 +253,9 @@
    var reputation='Reputação: '+data().reputation;
    if(group==='guilda')reputation+=' · Guilda: '+guildPopularity();
    line(reputation,ColorManager.systemColor());
+   if(message==='Tudo bem. Volte amanhã.'){line('Atendente da Guilda',ColorManager.systemColor());wrap(message);wrap('Durma na pousada ou na cama de casa.');return;}
    if(!q||!valid(q)){line('Nenhuma missão registrada.');wrap('Visite a guilda ou converse com os moradores.');return;}
-   var st=status(id);wrap(q.title);line(labels[st.state]+(q.repeatable?' · Contrato':' · Única'),ColorManager.systemColor());
+   var st=status(id);if(group==='guilda'&&expeditionIds.includes(id)&&st.state==='available')line('Expedição recomendada','#ffe28a');wrap(q.title);line(labels[st.state]+(q.repeatable?' · Contrato':' · Única'),ColorManager.systemColor());
    wrap(q.description);wrap(objective(q));if(q.mapId&&['kill','collect','interact'].indexOf(q.type)>=0)wrap('Local: '+$dataMapInfos[q.mapId].name);
    line('Progresso: '+st.count+'/'+q.quantity+' | Resgates: '+st.done);
    line('Prêmio: '+goldReward(q,st.done)+' G / '+q.exp+' EXP');line('Reputação: +'+reputationReward(q,st.done));
@@ -242,9 +272,13 @@
    var quests=entries(this._group);
    if(this._group==='guilda'){
     this.addCommand('Missões opcionais','section',false);
-    for(var id of quests.filter(id=>catalog[id].repeatable))this.addCommand(catalog[id].title,'quest',true,id);
+    const board=guildBoard();
+    if(board.optional){
+     this.addCommand(catalog[board.optional].title,'quest',true,board.optional);
+     this.addCommand('Dispensar pedido','dismiss',true,board.optional);
+    }else if(data().guildOffers.waiting)this.addCommand('Volte amanhã','section',false);
     this.addCommand('Missões de expedição','section',false);
-    for(var id of quests.filter(id=>!catalog[id].repeatable))this.addCommand(catalog[id].title,'quest',true,id);
+    if(board.expedition)this.addCommand(catalog[board.expedition].title,'quest',true,board.expedition);
    }else{
     for(var id of quests)this.addCommand(catalog[id].title,'quest',true,id);
    }
@@ -274,7 +308,11 @@
     this.drawText(st.state==='ready'?'!':'*',rect.x,rect.y,32);
    }
    this.resetTextColor();
+   if(this._group==='guilda'&&expeditionIds.includes(command.ext)&&st.state==='available'){
+    this.changeTextColor('#ffe28a');this.contents.outlineColor='#815b21';this.contents.outlineWidth=5;
+   }
    this.drawText(command.name,rect.x+34,rect.y,rect.width-34);
+   this.resetFontSettings();
   }
   updateHelp(){if(this._helpWindow)this._helpWindow.setQuest(this.currentExt(),this._group,'');}
  }
@@ -283,12 +321,17 @@
   helpAreaHeight(){return 0;}
   create(){super.create();var y=this.mainAreaTop(),h=this.mainAreaHeight(),w=Graphics.boxWidth,lw=Math.floor(w*0.43);var group=this._group==null?null:this._group;
    this._list=new Window_LuliQuestList(new Rectangle(0,y,lw,h),group);this._detail=new Window_LuliQuestDetail(new Rectangle(lw,y,w-lw,h));this.addWindow(this._detail);this.addWindow(this._list);
-   if(group==='guilda')this._list.select(1);
-   this._list.setHelpWindow(this._detail);this._list.setHandler('quest',this.action.bind(this));this._list.setHandler('cancel',this.popScene.bind(this));
+   if(group==='guilda')this._list.select(this._list._list.findIndex(c=>c.enabled));
+   this._list.setHelpWindow(this._detail);this._list.setHandler('quest',this.action.bind(this));this._list.setHandler('dismiss',this.dismissOffer.bind(this));this._list.setHandler('cancel',this.popScene.bind(this));
+  }
+  dismissOffer(){
+   var win=this._list,result=dismiss(win.currentExt());
+   win.refresh();win.select(win._list.findIndex(c=>c.enabled));win.activate();
+   this._detail.setQuest(win.currentExt(),win._group,result.reason);
   }
   action(){var win=this._list,id=win.currentExt(),group=win._group,st=status(id),r;
    if(group===null)r=track(id);else if(st.state==='available')r=accept(id,group);else if(st.state==='ready')r=claim(id,group);else r={ok:false,reason:'Nenhuma ação disponível.'};
-   if(!r.ok)SoundManager.playBuzzer();win.refresh();win.selectExt(id);win.activate();this._detail.setQuest(id,group,r.reason);
+   if(!r.ok)SoundManager.playBuzzer();win.refresh();win.selectExt(id);if(win.currentExt()!==id||win.currentSymbol()!=='quest')win.select(win._list.findIndex(c=>c.enabled));win.activate();this._detail.setQuest(id,group,r.reason);
   }
  }
  var add=Window_MenuCommand.prototype.addOriginalCommands;Window_MenuCommand.prototype.addOriginalCommands=function(){add.call(this);this.addCommand('Missões','luliQuests',true);};

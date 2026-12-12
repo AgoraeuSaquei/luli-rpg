@@ -51,7 +51,8 @@
   function recover(){
     const d=data();let s=d.safe;
     if(!$dataMapInfos[s.map]||!Number.isInteger(s.x)||!Number.isInteger(s.y)||s.x<0||s.y<0){s={map:$dataSystem.startMapId,x:$dataSystem.startX,y:$dataSystem.startY};}
-    const lostGold=Math.floor($gameParty.gold()*0.3);
+    const penaltyPercent=window.LuliEngine.housing?.owned('casa')?15:30;
+    const lostGold=Math.floor($gameParty.gold()*penaltyPercent/100);
     $gameParty.loseGold(lostGold);
     for(const a of $gameParty.allMembers())a.recoverAll();
     $gameTemp.clearDestination();$gamePlayer.reserveTransfer(s.map,s.x,s.y,2,0);emit('playerDefeated',{...s,lostGold});
