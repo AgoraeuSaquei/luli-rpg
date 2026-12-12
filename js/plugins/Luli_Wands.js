@@ -26,7 +26,8 @@
     function requirement(level) {
         const bossIndex = gates[level];
         const bosses = LuliEngine.bosses;
-        return bossIndex == null || bosses.progress()[bosses.maps[bossIndex]]
+        const simulated = $gameMap.mapId() === 18 && bossIndex < ($gameTemp._luliArenaWandVictories || 0);
+        return bossIndex == null || simulated || bosses.progress()[bosses.maps[bossIndex]]
             ? "" : "Derrote " + bosses.names[bossIndex] + ".";
     }
 
