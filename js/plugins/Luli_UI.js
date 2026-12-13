@@ -51,7 +51,8 @@
  function inside(r,x,y){return !!r&&x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
  function layout(w,h,pad,tracked){
   var m=10,compact=w<640,heroW=Math.min(268,Math.floor(w*(compact?0.57:0.44))),hero={x:m,y:m,w:heroW,h:108};
-  var qw=Math.min(255,w-heroW-88),quest=tracked&&qw>=130?{x:w-62-qw,y:m,w:qw,h:66}:null;
+  var room=w-heroW-3*m,qw=Math.min(255,room>=130?room:w-2*m);
+  var quest=tracked&&qw>=130?{x:w-m-qw,y:room>=130?64:hero.y+hero.h+m,w:qw,h:66}:null;
   var size=Math.min(112,Math.floor((w-36)/3)),sy=h-76;
   var slots=['basic','projectile','area'].map(function(k,i){return {k:k,x:w-m-(3-i)*size,y:sy,w:size-5,h:66};});
   var attack=Math.min(158,Math.floor(w*0.24),Math.floor(h*0.27)),skill=Math.floor(attack*0.66);
@@ -67,7 +68,7 @@
    potions=['hp','mp'].map((type,i)=>({k:type,x:bx-gap-actionW+i*(potionW+gap),y:h-m-actionH,w:potionW,h:actionH}));
    if(typeof document!=='undefined'&&!Utils.isNwjs()&&!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches){
     var menuEdge=w-(w-Graphics.boxWidth)/2;
-    fullscreen={k:'fullscreen',x:menuEdge-116,y:quest?quest.y+quest.h+8:m,w:52,h:44};
+    fullscreen={k:'fullscreen',x:menuEdge-116,y:m,w:52,h:44};
    }
    center={k:'pad',x:x+cell,y:y+cell,w:cell,h:cell};
   }
@@ -200,7 +201,7 @@
   var max=a.isMaxLevel(),base=a.currentLevelExp(),required=a.nextLevelExp()-base,earned=a.currentExp()-base,frac=max?1:required>0?Math.max(0,Math.min(1,earned/required)):0;
   text(b,'EXP',x,y+65,29,18,11,palette.muted);rect(b,x+30,y+70,w-30,5,palette.track);rect(b,x+30,y+70,(w-30)*frac,5,palette.xp);
   var gold=String($gameParty.gold())+' G';text(b,pet?'Tóto · '+(s.petTarget?'Protegendo':'Vínc. '+(core.companion?core.companion.level():1)):'',x,y+80,w-68,23,13,palette.pink);text(b,gold,x,y+80,w,23,14,palette.gold,'right');
-  if(l.quest){r=l.quest;panel(b,r);text(b,'MISSÃO ATIVA',r.x+9,r.y+3,r.w-18,18,11,palette.gold);text(b,tracked.title,r.x+9,r.y+20,r.w-18,21,15,palette.ink);var f=tracked.total?Math.min(1,tracked.count/tracked.total):0;rect(b,r.x+9,r.y+46,r.w-65,6,palette.track);rect(b,r.x+9,r.y+46,(r.w-65)*f,6,palette.xp);text(b,tracked.ready?'OK':tracked.count+'/'+tracked.total,r.x+r.w-51,r.y+37,43,22,13,palette.gold,'right');}
+  if(l.quest){r=l.quest;panel(b,r);text(b,'MISSÃO ACOMPANHADA',r.x+9,r.y+3,r.w-18,18,11,palette.gold);text(b,tracked.title,r.x+9,r.y+20,r.w-18,21,15,palette.ink);var f=tracked.total?Math.min(1,tracked.count/tracked.total):0;rect(b,r.x+9,r.y+46,r.w-65,6,palette.track);rect(b,r.x+9,r.y+46,(r.w-65)*f,6,palette.xp);text(b,tracked.ready?'OK':tracked.count+'/'+tracked.total,r.x+r.w-51,r.y+37,43,22,13,palette.gold,'right');}
   for(var q of l.slots){
    var d=info(q.k,a),locked=!d.skill||a.level<d.level,cd=s.cd[q.k],cost=d.skill?a.skillMpCost(d.skill):0,low=a.mp<cost;
    if(l.pad){

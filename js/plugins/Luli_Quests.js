@@ -256,6 +256,7 @@
    if(message==='Tudo bem. Volte amanhã.'){line('Atendente da Guilda',ColorManager.systemColor());wrap(message);wrap('Durma na pousada ou na cama de casa.');return;}
    if(!q||!valid(q)){line('Nenhuma missão registrada.');wrap('Visite a guilda ou converse com os moradores.');return;}
    var st=status(id);if(group==='guilda'&&expeditionIds.includes(id)&&st.state==='available')line('Expedição recomendada','#ffe28a');wrap(q.title);line(labels[st.state]+(q.repeatable?' · Contrato':' · Única'),ColorManager.systemColor());
+   if(group===null&&(st.state==='active'||st.state==='ready'))line(data().tracked===id?'Acompanhada · toque ou OK para ocultar':'Toque ou OK para mostrar no HUD',ColorManager.systemColor());
    wrap(q.description);wrap(objective(q));if(q.mapId&&['kill','collect','interact'].indexOf(q.type)>=0)wrap('Local: '+$dataMapInfos[q.mapId].name);
    line('Progresso: '+st.count+'/'+q.quantity+' | Resgates: '+st.done);
    line('Prêmio: '+goldReward(q,st.done)+' G / '+q.exp+' EXP');line('Reputação: +'+reputationReward(q,st.done));
@@ -305,7 +306,7 @@
     this.drawText('OK',rect.x,rect.y,32);
    }else if(st.state==='ready'||tracked){
     this.changeTextColor(ColorManager.systemColor());
-    this.drawText(st.state==='ready'?'!':'*',rect.x,rect.y,32);
+    this.drawText(tracked?'★':'!',rect.x,rect.y,32);
    }
    this.resetTextColor();
    if(this._group==='guilda'&&expeditionIds.includes(command.ext)&&st.state==='available'){
