@@ -217,7 +217,7 @@
   if(q.type==='discover')return 'Descobrir: '+$dataMapInfos[q.mapId].name;return 'Interagir: '+q.key;}
  var labels={invalid:'Inválida',ready:'Para resgatar',active:'Em andamento',complete:'Concluída',locked:'Bloqueada',cooldown:'Em renovação',available:'Disponível'};
  function entries(group){return ids.filter(function(id){var q=catalog[id];return valid(q)&&(group===null?!!record(id):canAccess(q,group));});}
- core.quests={data:data,guildBoard:guildBoard,dismiss:dismiss,guildPopularity:guildPopularity,catalog:catalog,ids:ids.slice(),status:status,accept:accept,claim:claim,track:track,entries:entries,interact:function(key,map){advance('interact',{key:str(key),mapId:map});},objective:objective,tracked:function(){var id=data().tracked,q=catalog[id];if(!valid(q))return null;var st=status(id);return st.state==='active'||st.state==='ready'?{title:q.title,count:st.count,total:q.quantity,ready:st.state==='ready'}:null;}};
+ core.quests={data:data,expeditionsComplete:()=>expeditionIds.every(finished),guildBoard:guildBoard,dismiss:dismiss,guildPopularity:guildPopularity,catalog:catalog,ids:ids.slice(),status:status,accept:accept,claim:claim,track:track,entries:entries,interact:function(key,map){advance('interact',{key:str(key),mapId:map});},objective:objective,tracked:function(){var id=data().tracked,q=catalog[id];if(!valid(q))return null;var st=status(id);return st.state==='active'||st.state==='ready'?{title:q.title,count:st.count,total:q.quantity,ready:st.state==='ready'}:null;}};
  // UI uses only standard MZ windows; game logic remains independently testable.
  function open(group){SceneManager.push(Scene_LuliQuests);SceneManager.prepareNextScene(group);}
  function guildMessage(interpreter,lines){

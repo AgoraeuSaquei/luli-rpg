@@ -62,10 +62,10 @@
  function data(){var d=core.data();if(!d.companion)d.companion={};var c=d.companion;c.points=Math.max(0,Math.min(540,Math.floor(Number(c.points)||0)));c.cooldowns=c.cooldowns||{};c.steps=Math.max(0,Math.floor(Number(c.steps)||0));c.treasures=c.treasures||{};return c;}
  function level(){var pts=data().points;return thresholds.filter(function(n){return pts>=n;}).length;}
  function present(){return $gameParty.allMembers().some(function(a){return a.actorId()===actorId;})&&$gamePlayer.followers().visibleFollowers().some(function(f){return f.actor()&&f.actor().actorId()===actorId;});}
- function atHome(){return $gameMap.mapId()===8&&data().atHome===true;}
+ function atHome(){return !!core.housing?.ownsCurrentHome()&&data().atHome===true;}
  function syncHome(){
-  var event=$gameMap.mapId()===8&&$gameMap.events().find(function(e){return e.event().note==='<Luli Home Companion>';});
-  var c=data(),here=!!event&&core.housing&&core.housing.owned('casa');
+  var event=core.housing?.ownsCurrentHome()&&$gameMap.events().find(function(e){return e.event().note==='<Luli Home Companion>';});
+  var c=data(),here=!!event;
   var members=$gameParty.allMembers();
   var leader=members.findIndex(function(a){return a.actorId()===1;});
   if(leader>0)$gameParty.swapOrder(0,leader);

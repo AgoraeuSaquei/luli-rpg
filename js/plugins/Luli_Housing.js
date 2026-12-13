@@ -159,23 +159,31 @@
  function int(v,min,max){var n=Number(v);return Number.isInteger(n)&&n>=min&&n<=max?n:null;}
  function rows(raw){try{var a=JSON.parse(raw||'[]');if(a&&typeof a==='object'&&!Array.isArray(a)){console.warn(NAME+' catálogo com registro único; recuperando como lista.');a=[a];}return Array.isArray(a)?a.map(function(v){try{return typeof v==='string'?JSON.parse(v):v;}catch(e){return null;}}).filter(Boolean):[];}catch(e){console.error(NAME,e);return [];}}
  rows(p.properties).forEach(function(r){var k=id(r.id),price=int(r.price,1,99999999),mapId=int(r.mapId,1,999),x=int(r.x,0,999),y=int(r.y,0,999);if(!k||properties.has(k)||price===null||mapId===null||x===null||y===null){console.warn(NAME+' propriedade inválida',r);return;}properties.set(k,{id:k,name:String(r.name||k).slice(0,64),price:price,mapId:mapId,x:x,y:y});});
+ properties.set('corazon_pequena',{id:'corazon_pequena',name:'Casa Pequena',price:6000,mapId:30,x:9,y:13});
+ properties.set('corazon_grande',{id:'corazon_grande',name:'Casa Grande',price:25000,mapId:31,x:10,y:25});
  rows(p.furniture).forEach(function(r){var k=id(r.id),prop=id(r.property),price=int(r.price,1,99999999);if(!k||!properties.has(prop)||price===null||furniture.has(prop+':'+k)){console.warn(NAME+' móvel inválido',r);return;}var category=id(r.category),slot=id(r.slot),image=String(r.image||''),w=int(r.width||1,1,16),h=int(r.height||1,1,16),solid=String(r.solid)!=='false',mask=String(r.mask||'').trim();
  if((r.category&&!category)||(r.slot&&!slot)||((slot||category)&&(!/^!\$[^/\\]+$/.test(image)||w===null||h===null|| (mask&&(mask.split('/').length!==h||!mask.split('/').every(function(line){return line.length===w&&/^[01]+$/.test(line);})))))) {console.warn(NAME+' espaço/imagem/máscara inválidos',r);return;}
  furniture.set(prop+':'+k,{id:k,property:prop,name:String(r.name||k).slice(0,64),price:price,category:category,slot:slot,image:image,width:w,height:h,solid:solid,mask:mask?mask.split('/'):null});});
+ const corazonHomes=['corazon_pequena','corazon_grande'];
+ for(const f of Array.from(furniture.values())){
+  if(f.property!=='casa'||!f.category)continue;
+  for(const property of corazonHomes)furniture.set(property+':'+f.id,{...f,property});
+ }
+ function stockProperty(prop){return corazonHomes.includes(prop)?'casa':prop;}
  function data(){var d=core.data();if(!d.housing||typeof d.housing!=='object')d.housing={};var h=d.housing;h.owned=h.owned||{};h.furniture=h.furniture||{};h.placed=h.placed||{};h.quantities=h.quantities||{};h.assignments=h.assignments||{};
  // Lazy, idempotent migration. Keep legacy booleans for other plugins/achievements.
- furniture.forEach(function(f,k){if(!f.category||Object.prototype.hasOwnProperty.call(h.quantities,k))return;h.quantities[k]=h.furniture[k]===true?1:0;if(h.quantities[k]&&h.placed[k]&&f.slot&&!h.assignments[f.property+':'+f.slot])h.assignments[f.property+':'+f.slot]=f.id;h.placed[k]=false;});return h;}
+ furniture.forEach(function(f,k){if(!f.category||stockProperty(f.property)!==f.property||Object.prototype.hasOwnProperty.call(h.quantities,k))return;h.quantities[k]=h.furniture[k]===true?1:0;if(h.quantities[k]&&h.placed[k]&&f.slot&&!h.assignments[f.property+':'+f.slot])h.assignments[f.property+':'+f.slot]=f.id;h.placed[k]=false;});return h;}
  function owned(k){return data().owned[k]===true;}
- function quantity(prop,k){var h=data(),f=furniture.get(prop+':'+k);return f&&f.category?Math.max(0,Math.min(99,Number(h.quantities[prop+':'+k])||0)):(h.furniture[prop+':'+k]===true?1:0);}
+ function quantity(prop,k){var h=data(),f=furniture.get(prop+':'+k);return f&&f.category?Math.max(0,Math.min(99,Number(h.quantities[stockProperty(prop)+':'+k])||0)):(h.furniture[prop+':'+k]===true?1:0);}
  function installedCount(prop,k){var h=data(),f=furniture.get(prop+':'+k);return f&&f.category?Object.keys(h.assignments).filter(function(s){return s.indexOf(prop+':')===0&&h.assignments[s]===k;}).length:(h.placed[prop+':'+k]&&h.furniture[prop+':'+k]===true?1:0);}
- function available(prop,k){return Math.max(0,quantity(prop,k)-installedCount(prop,k));}
+ function available(prop,k){const stock=stockProperty(prop);const homes=stock==='casa'&&furniture.get('casa:'+k)?.category?['casa',...corazonHomes]:[prop];return Math.max(0,quantity(prop,k)-homes.reduce((total,home)=>total+installedCount(home,k),0));}
  function hasFurniture(prop,k){return quantity(prop,k)>0;}
  function placed(prop,k){return installedCount(prop,k)>0;}
  function fail(reason){return {ok:false,reason:reason};}
  function ok(reason){return {ok:true,reason:reason};}
  function validProperty(prop){return prop&&$dataMapInfos[prop.mapId];}
  function buyProperty(k){var prop=properties.get(k);if(!validProperty(prop))return fail('Propriedade inválida.');if(owned(k))return fail('Esta propriedade já é sua.');if($gameParty.gold()<prop.price)return fail('Faltam '+(prop.price-$gameParty.gold())+' G.');$gameParty.loseGold(prop.price);data().owned[k]=true;core.emit('propertyBought',{propertyId:k,gold:prop.price});return ok('Parabéns! '+prop.name+' agora é sua.');}
- function buyFurniture(prop,k,amount){var f=furniture.get(prop+':'+k);if(!f||!validProperty(properties.get(prop)))return fail('Decoração inválida.');if(!owned(prop))return fail('Compre a propriedade primeiro.');var n=int(amount===undefined?1:amount,1,99);if(!n)return fail('Quantidade inválida.');if(!f.category&&(n!==1||hasFurniture(prop,k)))return fail('Você já possui esta decoração ou a quantidade é inválida.');if(quantity(prop,k)+n>99)return fail('Limite de 99 unidades deste modelo.');var cost=f.price*n;if($gameParty.gold()<cost)return fail('Faltam '+(cost-$gameParty.gold())+' G.');var h=data(),key=prop+':'+k,old=quantity(prop,k);$gameParty.loseGold(cost);h.furniture[key]=true;if(f.category)h.quantities[key]=old+n;core.emit('furnitureBought',{propertyId:prop,furnitureId:k,gold:cost,quantity:n});return ok(n+' × '+f.name+' adquirido(s).');}
+ function buyFurniture(prop,k,amount){var f=furniture.get(prop+':'+k);if(!f||!validProperty(properties.get(prop)))return fail('Decoração inválida.');if(!owned(prop))return fail('Compre a propriedade primeiro.');var n=int(amount===undefined?1:amount,1,99);if(!n)return fail('Quantidade inválida.');if(!f.category&&(n!==1||hasFurniture(prop,k)))return fail('Você já possui esta decoração ou a quantidade é inválida.');if(quantity(prop,k)+n>99)return fail('Limite de 99 unidades deste modelo.');var cost=f.price*n;if($gameParty.gold()<cost)return fail('Faltam '+(cost-$gameParty.gold())+' G.');var h=data(),key=stockProperty(prop)+':'+k,old=quantity(prop,k);$gameParty.loseGold(cost);h.furniture[key]=true;if(f.category)h.quantities[key]=old+n;core.emit('furnitureBought',{propertyId:prop,furnitureId:k,gold:cost,quantity:n});return ok(n+' × '+f.name+' adquirido(s).');}
  function tag(e){var note=String(e.event().note||''),m=note.match(/<Luli Slot:\s*([\w-]+)\s*,\s*([\w-]+)\s*,\s*([\w-]+)\s*,\s*(\d+)\s*,\s*(\d+)\s*>/i);if(m){var w=int(m[4],1,16),h=int(m[5],1,16);return id(m[1])&&id(m[2])&&id(m[3])&&w&&h?{prop:m[1],key:m[2],category:m[3],modern:true,width:w,height:h}:null;}m=note.match(/<Luli Slot:\s*([\w-]+)\s*,\s*([\w-]+)\s*,\s*(\d+)\s*,\s*(\d+)\s*>/i);if(m){var w=int(m[3],1,16),h=int(m[4],1,16);return w&&h?{prop:m[1],key:m[2],modern:true,width:w,height:h}:null;}m=note.match(/<Luli Furniture:\s*([\w-]+)\s*,\s*([\w-]+)\s*>/i);return m?{prop:m[1],key:m[2],modern:false}:null;}
  function slots(prop,k,modern){return $gameMap.events().filter(function(e){var t=tag(e);return t&&t.prop===prop&&t.key===k&&t.modern===modern&&!e._erased;});}
  function slotList(prop){var home=properties.get(prop);if(!home||$gameMap.mapId()!==home.mapId)return [];return $gameMap.events().filter(function(e){var t=tag(e);return t&&t.prop===prop&&t.category&&!e._erased;}).map(function(e){var t=tag(e);return {id:t.key,category:t.category,width:t.width,height:t.height,name:e.event().name,eventId:e.eventId(),model:data().assignments[prop+':'+t.key]||'',valid:slots(prop,t.key,true).length===1};});}
@@ -204,13 +212,16 @@
   return deposit?Math.min(gold,max-stored):Math.min(stored,max-gold);
  }
  function moveVault(deposit,amount){
-  if(!owned('casa')||!Number.isInteger(amount)||amount<1||amount>vaultLimit(deposit))return false;
+  if((!owned('casa')&&$gameMap.mapId()!==23&&!corazonHomes.some(key=>owned(key)&&properties.get(key).mapId===$gameMap.mapId()))||!Number.isInteger(amount)||amount<1||amount>vaultLimit(deposit))return false;
   if(deposit)$gameParty.loseGold(amount);else $gameParty.gainGold(amount);
   data().vaultGold=vault()+(deposit?amount:-amount);
   return true;
  }
+ function ownsCurrentHome(){
+  return ['casa',...corazonHomes].some(key=>properties.get(key)?.mapId===$gameMap.mapId()&&owned(key));
+ }
  function rest(){
-  if(!owned('casa'))return;
+  if(!ownsCurrentHome())return;
   var h=data();
   h.nightsRested=(Number(h.nightsRested)||0)+1;
   var members=$gameParty.allMembers();
@@ -219,7 +230,38 @@
   core.setSafe();
   core.emit('overnightRest');
  }
- core.housing={data:data,owned:owned,hasFurniture:hasFurniture,placed:placed,quantity:quantity,installedCount:installedCount,available:available,slots:slotList,install:install,buyProperty:buyProperty,buyFurniture:buyFurniture,toggle:toggle,enter:enter,syncMap:syncMap,properties:function(){return Array.from(properties.values());},furniture:listFurniture};
+ function releaseFrutalia(){
+  const h=data(), property=properties.get('casa'), save=core.data();
+  if(property&&save.safe?.map===property.mapId)save.safe={map:23,x:16,y:35};
+  for(const key of Object.keys(h.assignments))if(key.startsWith('casa:'))delete h.assignments[key];
+  for(const key of Object.keys(h.placed))if(key.startsWith('casa:'))delete h.placed[key];
+  h.owned.casa=false;
+
+ }
+ function hasHome(){return ['casa','corazon_pequena','corazon_grande'].some(owned);}
+ function buyCorazon(key,trade){
+  if($gameMap.mapId()!==23||!['corazon_pequena','corazon_grande'].includes(key))return 'Compra indisponível.';
+  const prop=properties.get(key);
+  if(!validProperty(prop))return 'Imóvel indisponível.';
+  if(owned(key))return 'Esta casa já é sua.';
+  if(trade&&!owned('casa'))return 'Você não tem casa em Frutália para trocar.';
+  const cost=prop.price-(trade?3000:0);
+  if($gameParty.gold()<cost)return 'Faltam '+(cost-$gameParty.gold())+' G na bolsa.';
+  $gameParty.loseGold(cost);
+  if(trade)releaseFrutalia();
+  data().owned[key]=true;
+  core.emit('propertyBought',{propertyId:key,gold:cost});
+  return 'A chave da '+prop.name+' é sua!';
+ }
+ function sellFrutalia(){
+  if($gameMap.mapId()!==23||!owned('casa'))return 'Não há casa de Frutália para vender.';
+  const price=3000;
+  if($gameParty.gold()+price>$gameParty.maxGold())return 'Não há espaço na bolsa para receber o ouro.';
+  releaseFrutalia();
+  $gameParty.gainGold(price);
+  return 'Venda concluída. Você recebeu 3.000 G.';
+ }
+ core.housing={ownsCurrentHome,hasHome,buyCorazon,sellFrutalia:sellFrutalia,openCorazonBank:function(){if($gameMap.mapId()===23)SceneManager.push(Scene_HomeVault);},data:data,owned:owned,hasFurniture:hasFurniture,placed:placed,quantity:quantity,installedCount:installedCount,available:available,slots:slotList,install:install,buyProperty:buyProperty,buyFurniture:buyFurniture,toggle:toggle,enter:enter,syncMap:syncMap,properties:function(){return Array.from(properties.values());},furniture:listFurniture};
  var setup=Game_Map.prototype.setup;Game_Map.prototype.setup=function(mapId){setup.call(this,mapId);syncMap();};
  function open(mode,k){SceneManager.push(Scene_LuliHousing);SceneManager.prepareNextScene(mode,k);}
  PluginManager.registerCommand(NAME,'broker',function(){open('broker','');});
@@ -232,7 +274,22 @@
   if(f&&f.category==='armario')SceneManager.push(Scene_HomeVault);
  });
  class Window_VaultOptions extends Window_Command{
-  makeCommandList(){this.addCommand('Guardar ouro','deposit',vaultLimit(true)>0);this.addCommand('Retirar ouro','withdraw',vaultLimit(false)>0);this.addCommand('Voltar','cancel');}
+  maxCols(){return 2;}
+  itemHeight(){return 56;}
+  makeCommandList(){
+   if(this.depositMode==null){
+    this.addCommand('Depositar','deposit',vaultLimit(true)>0);
+    this.addCommand('Sacar','withdraw',vaultLimit(false)>0);
+   }else{
+    const limit=vaultLimit(this.depositMode);
+    const action=this.depositMode?'Depositar':'Sacar';
+    for(const amount of [100,500,1000]){
+     this.addCommand(action+' '+(amount===1000?'1.000':amount)+' G','quickTransfer',amount<=limit,amount);
+    }
+    this.addCommand('Outro valor','customAmount',limit>0);
+   }
+   this.addCommand('Voltar','cancel');
+  }
  }
  class Scene_HomeVault extends Scene_MenuBase{
   create(){
@@ -240,9 +297,18 @@
    this.createHelpWindow();
    var rect=new Rectangle(0,this.mainAreaTop(),Graphics.boxWidth,this.mainAreaHeight());
    this._options=new Window_VaultOptions(rect);
-   this._options.setHandler('deposit',()=>this.chooseAmount(true));
-   this._options.setHandler('withdraw',()=>this.chooseAmount(false));
-   this._options.setHandler('cancel',this.popScene.bind(this));
+   this._options.setHandler('quickTransfer',()=>{
+    if(moveVault(this._options.depositMode,this._options.currentExt()))SoundManager.playShop();
+    else SoundManager.playBuzzer();
+    this.showOptions();
+   });
+   this._options.setHandler('deposit',()=>this.selectOperation(true));
+   this._options.setHandler('withdraw',()=>this.selectOperation(false));
+   this._options.setHandler('customAmount',()=>this.chooseAmount(this._options.depositMode));
+   this._options.setHandler('cancel',()=>{
+    if(this._options.depositMode==null)this.popScene();
+    else this.selectOperation(null);
+   });
    this.addWindow(this._options);
    var number=this._number=new Window_ShopNumber(rect);
    number.maxDigits=function(){return Math.max(2,String(this._max).length);};
@@ -250,6 +316,11 @@
    number.setHandler('ok',()=>{if(moveVault(this._deposit,number.number()))SoundManager.playShop();else SoundManager.playBuzzer();this.showOptions();});
    number.setHandler('cancel',()=>this.showOptions());
    this.addWindow(number);
+   this.showOptions();
+  }
+  selectOperation(deposit){
+   this._options.depositMode=deposit;
+   this._options.select(0);
    this.showOptions();
   }
   chooseAmount(deposit){
@@ -266,7 +337,7 @@
    this._options.refresh();
    this._options.show();
    this._options.activate();
-   this._helpWindow.setText('No armário: '+vault()+' G · Na bolsa: '+$gameParty.gold()+' G\nO ouro guardado fica protegido em caso de derrota.');
+   this._helpWindow.setText('\\C[6]Na bolsa\\C[0]  '+$gameParty.gold().toLocaleString('pt-BR')+' G\n\\C[6]Guardado no armário\\C[0]  '+vault().toLocaleString('pt-BR')+' G');
   }
  }
  var categoryLabels={banco:'Bancos',mesa:'Mesas',quadro:'Quadros',quadro_grande:'Quadros grandes',acessorio_quarto:'Acessórios do quarto',acessorio_entrada:'Acessórios da entrada',armario:'Guarda-roupas',prateleira:'Prateleiras',cama_pet:'Caminhas pet',sofa:'Sofás',pelucia:'Pelúcias',tapete:'Tapetes'};
