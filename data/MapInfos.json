@@ -1,7 +1,7 @@
 [
 null,
 {"id":1,"expanded":true,"name":"Pousada","order":7,"parentId":6,"scrollX":1165.0909090909092,"scrollY":656.7272727272727},
-{"id":2,"expanded":false,"name":"Cabana na floresta","order":1,"parentId":0,"scrollX":798.75,"scrollY":492},
+{"id":2,"expanded":false,"name":"Cabana na floresta","order":1,"parentId":0,"scrollX":1165.0909090909092,"scrollY":656.7272727272727},
 {"id":3,"expanded":false,"name":"casa inicial","order":2,"parentId":0,"scrollX":1165.0909090909092,"scrollY":639.2727272727273},
 {"id":4,"expanded":true,"name":"trilha","order":3,"parentId":0,"scrollX":798.75,"scrollY":762},
 {"id":5,"expanded":false,"name":"Floresta Doce - Coleta","order":5,"parentId":0,"scrollX":869.25,"scrollY":762},
