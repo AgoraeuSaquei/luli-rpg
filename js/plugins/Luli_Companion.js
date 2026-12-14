@@ -84,11 +84,20 @@
    }
   }
  }
- function award(n,reason){var c=data(),before=c.points,old=level();c.points=Math.min(540,c.points+Math.max(0,Math.floor(Number(n)||0)));if(c.points>before)core.emit('bondGained',{points:c.points-before,level:level(),reason:reason});return {gain:c.points-before,level:level(),levelUp:level()>old};}
+ const checkupLimit=thresholds[3]-1;
+ function checkupPending(){const c=data();return !c.frutaliaCheckup&&c.points>=checkupLimit;}
+ function checkup(){
+  if($gameMap.mapId()!==13||!present())return 'Traga o Tóto para a consulta.';
+  if(data().frutaliaCheckup)return 'O check-up do Tóto já está em dia.';
+  if(!checkupPending())return 'Quando o vínculo estiver perto do nível 4, volte para o check-up.';
+  data().frutaliaCheckup=true;
+  return 'Prontinho! O Tóto está bem. O vínculo já pode voltar a subir.';
+ }
+ function award(n,reason){var c=data(),before=c.points,old=level();c.points=Math.min(c.frutaliaCheckup?540:Math.max(before,checkupLimit),c.points+Math.max(0,Math.floor(Number(n)||0)));if(c.points>before)core.emit('bondGained',{points:c.points-before,level:level(),reason:reason});return {gain:c.points-before,level:level(),levelUp:level()>old};}
  function remaining(k){return Math.max(0,Math.ceil(((data().cooldowns[k]||0)-core.data().clock)/60));}
  function cooldown(k,sec){data().cooldowns[k]=core.data().clock+sec*60;}
  function fail(reason){return {ok:false,reason:reason};}
- function interact(k){if(!present()&&!atHome())return fail('Tóto precisa estar com Luli.');if(['pet','play','snack'].indexOf(k)<0)return fail('Interação inválida.');if(remaining(k))return fail('Disponível em '+remaining(k)+' s de jogo ativo.');if(data().points>=540)return {ok:true,reason:'Vínculo máximo! Tóto está feliz.',gain:0};
+ function interact(k){if(!present()&&!atHome())return fail('Tóto precisa estar com Luli.');if(['pet','play','snack'].indexOf(k)<0)return fail('Interação inválida.');if(remaining(k))return fail('Disponível em '+remaining(k)+' s de jogo ativo.');if(checkupPending())return fail('Check-up pendente. Leve o Tóto ao Pet Shop de Frutália.');if(data().points>=540)return {ok:true,reason:'Vínculo máximo! Tóto está feliz.',gain:0};
   var n=3,sec=30,label='Carinho';if(k==='play'){n=5;sec=60;label='Brincadeira';if($dataItems[toyId]&&$gameParty.hasItem($dataItems[toyId]))n=8;}
   if(k==='snack'){var item=$dataItems[snackId];if(!item||!$gameParty.hasItem(item))return fail('Compre um petisco no Pet Shop.');$gameParty.loseItem(item,1,false);n=8;sec=20;label='Petisco';}
   cooldown(k,sec);var r=award(n,k);return {ok:true,gain:r.gain,reason:label+'! +'+r.gain+' vínculo'+(r.levelUp?' · Nível '+r.level+'!':'.')};}
@@ -101,7 +110,7 @@
  function toggleCollar(){if(!present()&&!atHome())return fail('Tóto precisa estar com Luli.');if(!$dataItems[collarId]||!$gameParty.hasItem($dataItems[collarId]))return fail('Compre a coleira no Pet Shop.');data().collar=!collar();return {ok:true,reason:collar()?'Coleira colocada! +5% de mordida.':'Coleira retirada.'};}
  function bonus(){return (level()>=5?1.2:level()>=3?1.1:1)+(collar()?0.05:0);}
  function bark(){if(!present()||level()<4||remaining('bark'))return 0;cooldown('bark',15);return 90;}
- core.companion={data:data,level:level,present:present,atHome:atHome,interact:interact,remaining:remaining,sniff:sniff,treasure:treasure,bonus:bonus,bark:bark,collar:collar,toggleCollar:toggleCollar,award:award,status:function(){return {level:level(),points:data().points,next:thresholds[level()-0]||540,treasures:Object.keys(data().treasures).length};}};
+ core.companion={checkup,data:data,level:level,present:present,atHome:atHome,interact:interact,remaining:remaining,sniff:sniff,treasure:treasure,bonus:bonus,bark:bark,collar:collar,toggleCollar:toggleCollar,award:award,status:function(){return {level:level(),points:data().points,next:thresholds[level()-0]||540,treasures:Object.keys(data().treasures).length};}};
  ['enemyDefeated','resourceCollected','questCompleted','regionDiscovered'].forEach(function(type){core.on(type,function(){if(present())award(type==='questCompleted'?4:type==='regionDiscovered'?5:1,type);});});
  var steps=Game_Party.prototype.increaseSteps;Game_Party.prototype.increaseSteps=function(){steps.call(this);if(present()){var c=data();c.steps++;if(c.steps>=25){c.steps=0;award(1,'walk');}}};
  function open(){SceneManager.push(Scene_LuliCompanion);}
@@ -119,7 +128,7 @@
  }
  class Window_LuliCompanionInfo extends Window_Base{
   showStatus(message){this.contents.clear();this.resetFontSettings();this.contents.fontSize=20;var w=this.innerWidth,y=0,self=this,s=core.companion.status();function line(t){if(y+self.lineHeight()>self.innerHeight)return;self.drawText(t,0,y,w);y+=self.lineHeight();}function wrap(t){var b='';String(t).split(/\s+/).forEach(function(word){var n=b?b+' '+word:word;if(b&&self.textWidth(n)>w){line(b);b=word;}else b=n;});if(b)line(b);}
-   line('Tóto · Vínculo '+s.level+'/10');line(s.points+' / '+s.next+' pontos');line('Tesouros encontrados: '+s.treasures);line('Petiscos: '+($dataItems[snackId]?$gameParty.numItems($dataItems[snackId]):0));line('Brinquedo: '+($dataItems[toyId]&&$gameParty.hasItem($dataItems[toyId])?'Sim':'Não'));line('Coleira: '+(collar()?'Equipada':'Não equipada'));line('Faro: '+(s.level>=2?'Disponível':'Vínculo 2'));line('Mordida: '+Math.round((bonus()-1)*100)+'% bônus');line('Latido: '+(s.level>=4?'Automático':'Vínculo 4'));wrap('Carinho, petiscos e aventuras fortalecem o vínculo.');if(message)wrap(message);}
+   line('Tóto · Vínculo '+s.level+'/10');if(checkupPending())line('Check-up pendente · Pet Shop');else line(s.points+' / '+s.next+' pontos');line('Tesouros encontrados: '+s.treasures);line('Petiscos: '+($dataItems[snackId]?$gameParty.numItems($dataItems[snackId]):0));line('Brinquedo: '+($dataItems[toyId]&&$gameParty.hasItem($dataItems[toyId])?'Sim':'Não'));line('Coleira: '+(collar()?'Equipada':'Não equipada'));line('Faro: '+(s.level>=2?'Disponível':'Vínculo 2'));line('Mordida: '+Math.round((bonus()-1)*100)+'% bônus');line('Latido: '+(s.level>=4?'Automático':'Vínculo 4'));wrap('Carinho, petiscos e aventuras fortalecem o vínculo.');if(message)wrap(message);}
  }
  class Scene_LuliCompanion extends Scene_MenuBase{
   create(){super.create();var w=Graphics.boxWidth,y=this.mainAreaTop(),h=this.mainAreaHeight(),lw=Math.floor(w*.40);this._list=new Window_LuliCompanion(new Rectangle(0,y,lw,h));this._info=new Window_LuliCompanionInfo(new Rectangle(lw,y,w-lw,h));this.addWindow(this._info);this.addWindow(this._list);this._info.showStatus('');var self=this;['pet','play','snack','sniff','collar'].forEach(function(k){self._list.setHandler(k,function(){var r=k==='sniff'?sniff():k==='collar'?toggleCollar():interact(k);if(!r.ok)SoundManager.playBuzzer();self._info.showStatus(r.reason);self._list.activate();});});this._list.setHandler('cancel',this.popScene.bind(this));}

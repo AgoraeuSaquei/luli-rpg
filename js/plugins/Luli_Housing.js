@@ -356,7 +356,7 @@
  class Scene_LuliHousing extends Scene_MenuBase{
   prepare(mode,k){this.mode=mode;this.prop=k;this.view='root';this.cat='';this.slot='';this.product='';this.amount=1;}
   entries(){var a=[],self=this,prop=this.prop,home=owned(prop),all=listFurniture(prop);function add(name,symbol,enabled,f,detail){a.push({name:name,symbol:symbol,enabled:enabled!==false,f:f,detail:detail});}function stats(f){return 'Total '+quantity(prop,f.id)+' · instalado '+installedCount(prop,f.id)+' · guardado '+available(prop,f.id);}
-   if(this.mode==='broker'){properties.forEach(function(h){add((owned(h.id)?'Entrar: ':'Comprar: ')+h.name+(owned(h.id)?'':' — '+h.price+' G'),(owned(h.id)?'enter:':'buy:')+h.id,true);});}
+   if(this.mode==='broker'){properties.forEach(function(h){if(corazonHomes.includes(h.id))return;add((owned(h.id)?'Entrar: ':'Comprar: ')+h.name+(owned(h.id)?'':' — '+h.price+' G'),(owned(h.id)?'enter:':'buy:')+h.id,true);});}
    else if(this.view==='root'){
     if(this.mode==='shop'){Array.from(new Set(all.filter(f=>f.category).map(f=>f.category))).forEach(function(c){add('Categoria: '+label(c),'cat:'+c,home);});}
     else{slotList(prop).forEach(function(t){var f=furniture.get(prop+':'+t.model);add(t.name.replace(/^Espaço:\s*/, '')+' — '+(f?f.name:'Vazio'),'slot:'+t.id,home&&t.valid,f,'Categoria: '+label(t.category)+' · '+t.width+'×'+t.height);});}

@@ -74,6 +74,14 @@
   }
   return {hero:hero,quest:quest,slots:slots,dirs:dirs,potions:potions,fullscreen:fullscreen,center:center,pad:pad};
  }
+ var mapNameWindowRect=Scene_Map.prototype.mapNameWindowRect;
+ Scene_Map.prototype.mapNameWindowRect=function(){
+  var rect=mapNameWindowRect.call(this);
+  rect.width=Math.min(rect.width,Graphics.boxWidth);
+  rect.x=Math.floor((Graphics.boxWidth-rect.width)/2);
+  rect.y=Math.floor((Graphics.boxHeight-rect.height)/2);
+  return rect;
+ };
  function currentLayout(){var t=core.quests&&core.quests.tracked();return layout(Graphics.width,Graphics.height,touchPad(),!!t);}
  function hit(l,x,y){var list=l.slots.concat(l.dirs,l.potions);if(l.center)list.push(l.center);if(l.fullscreen)list.unshift(l.fullscreen);for(var r of list)if(inside(r,x,y))return r;if(inside(l.hero,x,y)||inside(l.quest,x,y))return {k:'panel'};return null;}
  function ready(scene){return hud&&core.abs.hudVisible&&core.abs.hudVisible()&&scene&&scene.isActive()&&!SceneManager.isSceneChanging()&&$gamePlayer.canMove();}

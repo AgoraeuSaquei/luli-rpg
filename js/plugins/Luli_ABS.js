@@ -392,6 +392,111 @@
       else{s.shots=[];s.fx=[];s.petTarget=0;s.petReturn=false;releasePet();core.recover();s.inv=180;notice(s,'Luli retornou a um lugar seguro.');}
     }
   }
+  function redPumpkin(s,e){
+    const ev=e.event;
+    const pose=name=>{
+      const image='$AboboraVermelha'+name;
+      if(ev.characterName()!==image)ev.setImage(image,0);
+    };
+    const aim=()=>{
+      const dx=deltaX($gamePlayer,ev),dy=deltaY($gamePlayer,ev);
+      return Math.abs(dx)>Math.abs(dy)?(dx>0?6:4):(dy>0?2:8);
+    };
+    let attack=e.redCharge;
+    if(!attack){
+      if(e.cd>0||dist(ev,$gamePlayer)>3||ev.isMoving())return false;
+      attack=e.redCharge={phase:'warn',time:24,dir:aim(),pass:1,steps:0};
+      ev.setDirection(attack.dir);pose('Alerta');
+    }
+    if(ev.isMoving())return true;
+    if(attack.time>0){attack.time--;return true;}
+    if(attack.phase==='warn'){
+      ev.setDirection(attack.dir);
+      attack.phase='dash';attack.steps=3;
+    }
+    if(attack.phase==='dash'){
+      pose('Investida');
+      const next=step(ev.x,ev.y,attack.dir);
+      if(!wall(ev.x,ev.y,attack.dir)&&$gamePlayer.pos(next.x,next.y)){
+        enemyHit(s,e);attack.steps=0;
+        if($gamePlayer.isTransferring()||hero().isDead())return true;
+      }else if(!wall(ev.x,ev.y,attack.dir)&&ev.canPass(ev.x,ev.y,attack.dir)){
+        ev.moveStraight(attack.dir);attack.steps--;
+      }else attack.steps=0;
+      if(attack.steps>0)return true;
+      if(attack.pass===1){
+        attack.phase='pause';attack.time=18;
+      }else{
+        attack.phase='rest';attack.time=54;pose('Cansada');
+      }
+      return true;
+    }
+    if(attack.phase==='pause'){
+      attack.pass=2;attack.phase='warn';attack.dir=aim();attack.time=24;
+      ev.setDirection(attack.dir);pose('Alerta');return true;
+    }
+    delete e.redCharge;pose('');e.cd=e.c.cd;
+    return true;
+  }
+  function thornBlocked(s,x,y){return !!enemyAt(s,x,y)||solidEvent(s,x,y);}
+  function blackberry(s,e){
+    const ev=e.event;
+    let shot=e.thorn;
+    if(!shot){
+      const dx=deltaX($gamePlayer,ev),dy=deltaY($gamePlayer,ev);
+      if(ev.isMoving()||ev.isMoveRouteForcing())return;
+      if(e.cd>0)return;
+      if((dx&&dy)||Math.abs(dx)+Math.abs(dy)>4){chase(ev,$gamePlayer);return;}
+      const d=dx>0?6:dx<0?4:dy>0?2:8;
+      let at=ev;
+      for(let i=0;i<Math.abs(dx)+Math.abs(dy);i++){
+        if(wall(at.x,at.y,d)){chase(ev,$gamePlayer);return;}
+        at=step(at.x,at.y,d);
+        if(thornBlocked(s,at.x,at.y)){chase(ev,$gamePlayer);return;}
+      }
+      ev.setDirection(d);
+      e.thorn={x:ev.x,y:ev.y,d,warn:30,phase:0,left:4};
+      return;
+    }
+    if(shot.warn>0){
+      shot.x=ev.x;shot.y=ev.y;
+      if(--shot.warn>0)return;
+    }
+    if(++shot.phase<6)return;
+    shot.phase=0;
+    const next=step(shot.x,shot.y,shot.d);
+    if(!wall(shot.x,shot.y,shot.d)&&!thornBlocked(s,next.x,next.y)){
+      shot.x=next.x;shot.y=next.y;
+      if($gamePlayer.pos(next.x,next.y)){
+        enemyHit(s,e);
+      }else if(--shot.left>0)return;
+    }
+    delete e.thorn;
+    e.cd=e.c.cd;
+  }
+  function drawThorn(s,b,shot){
+    if(shot.warn>0){
+      let at=shot;
+      for(let i=0;i<4;i++){
+        if(wall(at.x,at.y,shot.d))break;
+        at=step(at.x,at.y,shot.d);
+        if(thornBlocked(s,at.x,at.y))break;
+        const p=screen(at.x,at.y);
+        rect(b,p.x-17,p.y-9,34,18,'rgba(171,61,225,0.55)');
+      }
+      return;
+    }
+    const at=screen(shot.x,shot.y),next=step(shot.x,shot.y,shot.d);
+    if(wall(shot.x,shot.y,shot.d)||thornBlocked(s,next.x,next.y))return;
+    const dx=$gameMap.deltaX(next.x,shot.x),dy=$gameMap.deltaY(next.y,shot.y);
+    const x=at.x+dx*shot.phase/6*$gameMap.tileWidth();
+    const y=at.y+dy*shot.phase/6*$gameMap.tileHeight();
+    const ctx=b.context;
+    ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(dy,dx));
+    ctx.fillStyle='#d994ff';ctx.strokeStyle='#571f70';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-8,-4);ctx.lineTo(-4,0);ctx.lineTo(-8,4);
+    ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();b._baseTexture.update();
+  }
   function updateEnemies(s){
     for(const e of live(s)){
       const ev=e.event, distance=dist(ev,$gamePlayer);if(e.cd>0)e.cd--;if(e.stun>0){e.stun--;continue;}
@@ -407,12 +512,21 @@
       }
       if(!e.returning&&!e.c.passive&&distance<=e.c.aggro&&dist($gamePlayer,e.home)<=e.c.leash)e.aggro=true;
       if(e.returning||(e.aggro&&(dist(ev,e.home)>=e.c.leash||dist($gamePlayer,e.home)>e.c.leash+e.c.range))||(!e.aggro&&dist(ev,e.home)>=e.c.leash)){
-        if(!e.returning){e.returning=true;e.aggro=false;e.returnTicks=0;}
+        if(!e.returning){e.returning=true;e.aggro=false;e.returnTicks=0;delete e.thorn;if(e.redCharge){delete e.redCharge;ev.setImage('$AboboraVermelha',0);}}
         if(dist(ev,e.home)===0){e.returning=false;e.b.recoverAll();e.cd=30;}
         else {if(!ev.isMoveRouteForcing())chase(ev,e.home);if(++e.returnTicks>240){if(!$gamePlayer.pos(e.home.x,e.home.y)&&!$gameMap.eventsXyNt(e.home.x,e.home.y).some(x=>x!==ev&&x.isNormalPriority()))ev.locate(e.home.x,e.home.y);e.returnTicks=0;}}
         continue;
       }
       if(!e.aggro)continue;
+      if(/<ABS Blackberry>/i.test(ev.event().note)){
+        blackberry(s,e);
+        if($gamePlayer.isTransferring()||hero().isDead())break;
+        continue;
+      }
+      if(/<ABS Red Pumpkin>/i.test(ev.event().note)&&redPumpkin(s,e)){
+        if($gamePlayer.isTransferring()||hero().isDead())break;
+        continue;
+      }
       if(distance>e.c.range){if(!ev.isMoveRouteForcing()){ev.setMoveSpeed(Math.min(6,e.c.speed));chase(ev,$gamePlayer);}continue;}
       if(ev.isMoving())continue;
       // Adjacent melee cannot go through a wall. Longer range uses a straight clear line.
@@ -466,6 +580,19 @@
   function draw(scene,s){const b=scene._luliAbsLayer.bitmap;b.clear();const a=hero();if(!a)return;
     core.bosses?.draw(s,b,screen);
     for(const e of live(s)){const x=e.event.screenX()-19,y=e.event.screenY()-$gameMap.tileHeight()-12;rect(b,x-1,y-1,40,7,'#18131b');rect(b,x,y,38,5,'#66353c');rect(b,x,y,38*e.b.hpRate(),5,'#ed6c73');}
+    for(const e of live(s)){
+      if(e.thorn&&!(e.stun>0))drawThorn(s,b,e.thorn);
+      const charge=e.redCharge;
+      if(charge?.phase!=='warn')continue;
+      let at=e.event;
+      for(let i=0;i<3;i++){
+        if(wall(at.x,at.y,charge.dir))break;
+        at=step(at.x,at.y,charge.dir);
+        if(solidEvent(s,at.x,at.y)||enemyAt(s,at.x,at.y))break;
+        const pt=screen(at.x,at.y);
+        rect(b,pt.x-15,pt.y-15,30,30,'rgba(255,62,73,0.30)');
+      }
+    }
     for(const shot of s.shots){
       const at=screen(shot.x,shot.y),ray=shot.ray;
       let dx,dy;
