@@ -138,6 +138,10 @@
   description:'Você cumpriu os pedidos dos moradores. O guia escreveu uma recomendação. Apresente-se à atendente da Guilda em Frutália.',
   group:'moradores',type:'interact',mapId:9,key:'recepcao_guilda',quantity:1,gold:0,exp:0,reputation:0,rewardItem:0,requiredRep:0,repeatable:false,cooldown:0};
  ids.push(referral);
+ for(const [id,title,description,group,type,key,quantity,gold,rewardItem,mapId=0,repeatable=false,itemId=0] of [["encomenda_corazon","Uma encomenda pra alfaiate","Aceite no Mercado, fale com a alfaiate e volte para receber.","bicos_corazon","interact","encomenda_corazon",1,260,0,28,true],["cerejas_corazon","Cerejas para o Mercado","Entregue 10 cerejas. As que já estão na mochila contam.","bicos_corazon","deliver","",10,220,0,0,true,32],["lar_sofa","Um lugar pra sentar","Tenha um sofá instalado em uma casa de Corazon.","lar_corazon","home","sofa",1,0,54],["lar_armario","Um lugar pro seu ouro","Instale um armário em uma casa de Corazon.","lar_corazon","home","armario",1,0,54],["lar_toto","Um canto pro Totó","Instale uma caminha do Totó em uma casa de Corazon.","lar_corazon","home","cama_pet",1,0,54],["lar_aconchego","Deixar a casa com sua cara","Instale um tapete e um quadro de qualquer tamanho na mesma casa de Corazon.","lar_corazon","home","decor",2,0,54],["lar_descanso","A primeira noite em casa","Durma na cama de uma das suas casas de Corazon. Descansos anteriores em Corazon contam.","lar_corazon","home","rest",1,0,54]]){
+  catalog[id]={id,title,description,group,type,key,quantity,gold,rewardItem,mapId,repeatable,itemId,rewardQty:1,exp:0,reputation:0,requiredRep:0,cooldown:repeatable?45:0};
+  ids.push(id);
+ }
  function finished(id){var r=record(id);return !!r&&r.done>0;}
  function pendingResidents(){return residents.filter(function(id){return !finished(id);});}
  function data(){var d=core.data();if(!d.quests)d.quests={};var s=d.quests;s.records=s.records||{};s.reputation=number(s.reputation,0,0,999999999);s.tracked=Object.prototype.hasOwnProperty.call(catalog,s.tracked)?s.tracked:'';return s;}
@@ -155,7 +159,7 @@
  function reputationReward(q,completed){return q.group==='guilda'&&completed>0?0:q.reputation;}
  function goldReward(q,completed){return q.group==='guilda'&&q.repeatable&&completed>0?Math.floor(q.gold/2):q.gold;}
  function valid(q){return !!q&&(!q.mapId||!!$dataMapInfos[q.mapId])&&(q.type!=='kill'||!!($dataEnemies[q.enemyId]&&$dataEnemies[q.enemyId].name))&&(['collect','deliver'].indexOf(q.type)<0||!!($dataItems[q.itemId]&&$dataItems[q.itemId].name))&&(q.type!=='discover'||!!q.mapId)&&(q.type!=='interact'||!!q.key)&&(!q.rewardItem||!!($dataItems[q.rewardItem]&&$dataItems[q.rewardItem].name));}
- function count(q,r){if(!r)return 0;if(q.type==='deliver'){var carried=$gameParty.numItems($dataItems[q.itemId]);if(q.id==='reliquia'&&core.world&&core.world.data().collected[q.itemId]>0)return Math.max(1,carried);return carried;}if(q.type==='discover')return core.world&&core.world.data().regions[q.mapId]?1:0;return number(r.count,0,0,q.quantity);}
+ function count(q,r){if(!r)return 0;if(q.type==='home')return core.housing.corazonCare(q.key);if(q.type==='deliver'){var carried=$gameParty.numItems($dataItems[q.itemId]);if(q.id==='reliquia'&&core.world&&core.world.data().collected[q.itemId]>0)return Math.max(1,carried);return carried;}if(q.type==='discover')return core.world&&core.world.data().regions[q.mapId]?1:0;return number(r.count,0,0,q.quantity);}
  function status(id){var q=catalog[id];if(!valid(q))return {state:'invalid',count:0,done:0};var s=data(),r=record(id),done=r?r.done||0:0;
   if(r&&r.active){var c=Math.min(q.quantity,count(q,r));return {state:c>=q.quantity?'ready':'active',count:c,done:done};}
   if(done&&!q.repeatable)return {state:'complete',count:q.quantity,done:done};
@@ -212,7 +216,7 @@
   }}
  core.on('enemyDefeated',function(e){advance('kill',e);});core.on('resourceCollected',function(e){advance('collect',e);});
  function track(id){var s=data(),st=status(id).state;if(st!=='active'&&st!=='ready')return {ok:false,reason:'Aceite uma missão para acompanhar.'};s.tracked=s.tracked===id?'':id;return {ok:true,reason:s.tracked?'Missão acompanhada.':'Acompanhamento removido.'};}
- function objective(q){if(q.id===referral)return 'Apresente-se à atendente da Guilda';var name;if(q.type==='kill'){name=$dataEnemies[q.enemyId].name;return 'Derrotar '+q.quantity+' × '+name;}
+ function objective(q){if(q.type==='home')return 'Cuide de uma casa de Corazon';if(q.id===referral)return 'Apresente-se à atendente da Guilda';var name;if(q.type==='kill'){name=$dataEnemies[q.enemyId].name;return 'Derrotar '+q.quantity+' × '+name;}
   if(q.type==='collect'||q.type==='deliver'){name=$dataItems[q.itemId].name;return (q.type==='collect'?'Coletar ':'Entregar ')+q.quantity+' × '+name;}
   if(q.type==='discover')return 'Descobrir: '+$dataMapInfos[q.mapId].name;return 'Interagir: '+q.key;}
  var labels={invalid:'Inválida',ready:'Para resgatar',active:'Em andamento',complete:'Concluída',locked:'Bloqueada',cooldown:'Em renovação',available:'Disponível'};

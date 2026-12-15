@@ -227,6 +227,7 @@
   var members=$gameParty.allMembers();
   if(core.companion&&core.companion.atHome())members=members.concat($gameActors.actor(2));
   members.forEach(function(actor){actor.recoverAll();});
+  if(corazonHomes.some(key=>properties.get(key).mapId===$gameMap.mapId()))h.corazonRested=true;
   core.setSafe();
   core.emit('overnightRest');
  }
@@ -261,7 +262,16 @@
   $gameParty.gainGold(price);
   return 'Venda concluída. Você recebeu 3.000 G.';
  }
- core.housing={ownsCurrentHome,hasHome,buyCorazon,sellFrutalia:sellFrutalia,openCorazonBank:function(){if($gameMap.mapId()===23)SceneManager.push(Scene_HomeVault);},data:data,owned:owned,hasFurniture:hasFurniture,placed:placed,quantity:quantity,installedCount:installedCount,available:available,slots:slotList,install:install,buyProperty:buyProperty,buyFurniture:buyFurniture,toggle:toggle,enter:enter,syncMap:syncMap,properties:function(){return Array.from(properties.values());},furniture:listFurniture};
+ function corazonCare(key){
+  const h=data();
+  if(key==='rest')return h.corazonRested?1:0;
+  return Math.max(0,...corazonHomes.filter(owned).map(prop=>{
+   const categories=new Set(Object.keys(h.assignments).filter(slot=>slot.startsWith(prop+':')).map(slot=>furniture.get(prop+':'+h.assignments[slot])?.category));
+   if(key==='decor')return Number(categories.has('Tapete'))+Number(categories.has('quadro')||categories.has('quadro_grande'));
+   return categories.has(key)?1:0;
+  }));
+ }
+ core.housing={corazonCare,ownsCurrentHome,hasHome,buyCorazon,sellFrutalia:sellFrutalia,openCorazonBank:function(){if($gameMap.mapId()===23)SceneManager.push(Scene_HomeVault);},data:data,owned:owned,hasFurniture:hasFurniture,placed:placed,quantity:quantity,installedCount:installedCount,available:available,slots:slotList,install:install,buyProperty:buyProperty,buyFurniture:buyFurniture,toggle:toggle,enter:enter,syncMap:syncMap,properties:function(){return Array.from(properties.values());},furniture:listFurniture};
  var setup=Game_Map.prototype.setup;Game_Map.prototype.setup=function(mapId){setup.call(this,mapId);syncMap();};
  function open(mode,k){SceneManager.push(Scene_LuliHousing);SceneManager.prepareNextScene(mode,k);}
  PluginManager.registerCommand(NAME,'broker',function(){open('broker','');});
