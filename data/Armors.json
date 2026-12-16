@@ -102,5 +102,11 @@ null,
 {"id":100,"atypeId":1,"description":"[Accesorio] Agudiza la vista y aumenta la puntería.","etypeId":5,"traits":[{"code":22,"dataId":1,"value":0},{"code":22,"dataId":0,"value":0.5}],"iconIndex":151,"name":"Anteojos","note":"","params":[0,0,0,0,0,0,0,0],"price":500},
 {"id":101,"atypeId":7,"description":"DEF +3. Apenas Luli.","etypeId":4,"traits":[{"code":22,"dataId":1,"value":0}],"iconIndex":336,"name":"Traje de exploradora","note":"","params":[0,0,0,3,0,0,0,0],"price":180},
 {"id":102,"atypeId":7,"description":"DEF +6, MAG +2. Apenas Luli.","etypeId":4,"traits":[{"code":22,"dataId":1,"value":0}],"iconIndex":337,"name":"Vestido Real","note":"","params":[0,0,0,6,2,0,0,0],"price":800},
-{"id":103,"atypeId":7,"description":"MAG +4, DEF MÁG +2. Apenas Luli.","etypeId":5,"traits":[{"code":22,"dataId":1,"value":0}],"iconIndex":338,"name":"Amuleto de cristal","note":"","params":[0,0,0,0,4,2,0,0],"price":350}
+{"id":103,"atypeId":7,"description":"MAG +4, DEF MÁG +2. Apenas Luli.","etypeId":5,"traits":[{"code":22,"dataId":1,"value":0}],"iconIndex":338,"name":"Amuleto de cristal","note":"","params":[0,0,0,0,4,2,0,0],"price":350},
+{"id":104,"atypeId":7,"description":"DEF +8, MAG +2.","etypeId":4,"traits":[{"code":22,"dataId":1,"value":0}],"iconIndex":337,"name":"Manto da Guardiã","note":"","params":[0,0,0,8,2,0,0,0],"price":0},
+{"id":105,"atypeId":7,"description":"DEF +9, MAG +2.","etypeId":4,"traits":[{"code":22,"dataId":1,"value":0}],"iconIndex":337,"name":"Manto da Guardiã +1","note":"","params":[0,0,0,9,2,0,0,0],"price":0},
+{"id":106,"atypeId":7,"description":"DEF +10, MAG +2.","etypeId":4,"traits":[{"code":22,"dataId":1,"value":0}],"iconIndex":337,"name":"Manto da Guardiã +2","note":"","params":[0,0,0,10,2,0,0,0],"price":0},
+{"id":107,"atypeId":7,"description":"DEF +14, MAG +2.","etypeId":4,"traits":[{"code":22,"dataId":1,"value":0}],"iconIndex":337,"name":"Manto da Guardiã +3 • Rocha","note":"","params":[0,0,0,14,2,0,0,0],"price":0},
+{"id":108,"atypeId":7,"description":"DEF +11, MAG +2. Dano mágico −20%.","etypeId":4,"traits":[{"code":22,"dataId":1,"value":0},{"code":23,"dataId":7,"value":0.8}],"iconIndex":337,"name":"Manto da Guardiã +3 • Arcano","note":"","params":[0,0,0,11,2,0,0,0],"price":0},
+{"id":109,"atypeId":7,"description":"DEF +11, MAG +2, PV +80.","etypeId":4,"traits":[{"code":22,"dataId":1,"value":0}],"iconIndex":337,"name":"Manto da Guardiã +3 • Vida","note":"","params":[80,0,0,11,2,0,0,0],"price":0}
 ]

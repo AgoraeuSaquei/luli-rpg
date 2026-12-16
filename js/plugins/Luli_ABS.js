@@ -385,7 +385,8 @@
       ch.turnTowardCharacter(e.event);
     }
     s.inv=cfg.inv;
-    const a=hero(),dmg=Math.max(1,Math.round(e.b.atk*power-a.def*0.6));
+    const a=hero(),baseDamage=Math.max(1,Math.round(e.b.atk*power-a.def*0.6));
+    const dmg=core.cloak?.damage(a,e.c.id,baseDamage) ?? baseDamage;
     a.gainHp(-dmg);anim($gamePlayer,e.c.anim);addFx(s,'text',$gamePlayer,'-'+dmg,'#ff7373');targetPet(s,e);
     if(a.isDead()){
       if(cfg.over)SceneManager.goto(Scene_Gameover);
@@ -570,7 +571,7 @@
       else if(action.k!=='basic'||!core.ui?.touchPad?.()||!core.ui.interact())cast(s,action.k,true);
     }
     for(const k of slots)if(Input.isTriggered(keys[k].sym))cast(s,k);
-    updateShots(s);updateEnemies(s);if(a.isAlive()&&!$gamePlayer.isTransferring())updatePet(s);s.fx=s.fx.filter(f=>--f.t>0);
+    updateShots(s);if(s.id===33)core.patrolTeam?.assist(s,live(s),(ch,t,color)=>addFx(s,"text",ch,t,color));updateEnemies(s);if(a.isAlive()&&!$gamePlayer.isTransferring())updatePet(s);s.fx=s.fx.filter(f=>--f.t>0);
   }
   function screen(x,y){return {x:($gameMap.adjustX(x)+0.5)*$gameMap.tileWidth(),y:($gameMap.adjustY(y)+0.5)*$gameMap.tileHeight()};}
   function rect(b,x,y,w,h,c){b.fillRect(Math.round(x),Math.round(y),Math.max(0,Math.round(w)),Math.max(0,Math.round(h)),c);}
